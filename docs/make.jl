@@ -14,6 +14,7 @@ makedocs(
         "Spectroscopy" => "spectroscopy.md",
         "Matrix product states" => "mps.md",
         "Finite temperature" => "thermal.md",
+        "Semiclassical dynamics" => "semiclassics.md",
         "API" => "api.md",
         "Internals" => "internals.md",
     ],
