@@ -26,6 +26,7 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 - Dynamical structure factors `S(q, ω)` using Lanczos or KPM
 - Common initial states and local observables
 - Optional DMRG and TDVP for long chains through [ITensorMPS.jl](https://github.com/ITensor/ITensorMPS.jl)
+- Thermal averages, correlation functions and `S(q, ω)` at finite temperature (quantum typicality)
 
 ## Installation
 
@@ -110,6 +111,8 @@ The plotting dependencies used by these scripts are isolated in `examples/Projec
 | Real-time evolution | `time_evolve` |
 | Static structure factor | `structure_factor` |
 | Dynamical structure factor | `dynamical_structure_factor` |
+| Thermal averages | `thermal_average` |
+| Thermal correlation functions | `thermal_correlation` |
 
 Lower-level Lanczos, KPM, Krylov, Chebyshev, basis, Hamiltonian, initial-state, and observable routines are also available for advanced use.
 
