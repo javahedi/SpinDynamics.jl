@@ -27,6 +27,7 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 - Common initial states and local observables
 - Optional DMRG and TDVP for long chains through [ITensorMPS.jl](https://github.com/ITensor/ITensorMPS.jl)
 - Thermal averages, correlation functions and `S(q, ω)` at finite temperature (quantum typicality)
+- Semiclassical dynamics of large systems with DTWA and cluster TWA
 
 ## Installation
 
@@ -113,6 +114,7 @@ The plotting dependencies used by these scripts are isolated in `examples/Projec
 | Dynamical structure factor | `dynamical_structure_factor` |
 | Thermal averages | `thermal_average` |
 | Thermal correlation functions | `thermal_correlation` |
+| Semiclassical dynamics | `dtwa`, `ctwa` |
 
 Lower-level Lanczos, KPM, Krylov, Chebyshev, basis, Hamiltonian, initial-state, and observable routines are also available for advanced use.
 

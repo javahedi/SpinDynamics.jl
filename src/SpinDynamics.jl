@@ -68,6 +68,11 @@ module SpinDynamics
     export thermal_state, thermal_average, thermal_correlation
 
 
+    include("TruncatedWigner.jl")
+    using .TruncatedWigner
+    export dtwa, ctwa
+
+
     include("PublicAPI.jl")
     using .PublicAPI
     export groundstate,
