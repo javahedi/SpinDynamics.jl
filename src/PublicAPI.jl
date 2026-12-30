@@ -14,21 +14,38 @@ export groundstate,
        dynamical_structure_factor
 
 
+# Implemented in ext/SpinDynamicsITensorMPSExt.jl
+function _dmrg_groundstate end
+
+
 """
     groundstate(model; method=:lanczos, kwargs...)
 
 Compute the ground-state energy and wavefunction.
 
 Currently supported methods:
-- `:lanczos`
+- `:lanczos`: exact; returns a vector.
+- `:dmrg`: density-matrix renormalization group; returns an `ITensorMPS.MPS`.
+  Requires `using ITensorMPS`.
+
+Keywords for `:dmrg`: `nsweeps`, `maxdim`, `cutoff`, `noise` and `outputlevel` are
+passed on to `ITensorMPS.dmrg`; `init` is an optional starting MPS; `sites` are the
+site indices to use.
 """
 function groundstate(model::SpinModel.Model; method::Symbol=:lanczos, kwargs...)
     if method === :lanczos
+        SpinModel.require_basis(model)
         return Lanczos.lanczos_groundstate(
             Hamiltonian.apply_H!,
             model;
             kwargs...
         )
+
+    elseif method === :dmrg
+        hasmethod(_dmrg_groundstate, Tuple{SpinModel.Model}) || throw(ArgumentError(
+            "method=:dmrg requires the ITensorMPS package; run `using ITensorMPS` first"
+        ))
+        return _dmrg_groundstate(model; kwargs...)
     end
 
     throw(ArgumentError("unsupported ground-state method: $method"))
@@ -50,6 +67,10 @@ Currently supported methods:
 
 `t` can be arbitrarily long. Both methods split it into substeps internally to keep
 the estimated error of the evolution below `tol` (default `1e-10`).
+
+With `using ITensorMPS`, `ψ0` can also be an `MPS`. It is then evolved with
+`method=:tdvp`, whose keywords are the time step `dt` (default `0.05`), `maxdim`,
+`cutoff`, `nsite`, `krylov_expand` and `outputlevel`.
 """
 function time_evolve(
     model::SpinModel.Model,
@@ -59,6 +80,11 @@ function time_evolve(
     Ebounds=nothing,
     kwargs...
 )
+    method === :tdvp && throw(ArgumentError(
+        "method=:tdvp evolves an MPS, not a vector; run `using ITensorMPS` and pass an MPS"
+    ))
+    SpinModel.require_basis(model)
+
     if method === :krylov
         return TimeEvolution.krylov_time_evolve(
             ψ0,

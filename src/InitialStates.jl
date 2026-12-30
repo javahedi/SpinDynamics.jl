@@ -7,6 +7,7 @@ module InitialStates
     # Domain wall state
     # -------------------------------------------------
     function domain_wall_state(model::SpinModel.Model)
+        SpinModel.require_basis(model)
         s = UInt64(0)
 
         nup = model.mode === :sector ?
@@ -38,6 +39,7 @@ module InitialStates
     # Néel state: ↑↓↑↓... (starting with ↑ at site 1)
     # -------------------------------------------------
    function neel_state(model::SpinModel.Model)
+        SpinModel.require_basis(model)
         s = UInt64(0)
 
         for i in 0:(model.L - 1)
@@ -68,6 +70,7 @@ module InitialStates
     # Polarized state: all ↑ or all ↓
     # -------------------------------------------------
     function polarized_state(model::SpinModel.Model; up::Bool=true)
+        SpinModel.require_basis(model)
         L = model.L
 
         s = up ? (UInt64(1) << L) - UInt64(1) : UInt64(0)
@@ -98,6 +101,7 @@ module InitialStates
             model::SpinModel.Model,
             flips::Vector{Int},
         )
+            SpinModel.require_basis(model)
             L = model.L
 
             for site in flips

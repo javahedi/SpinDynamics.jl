@@ -25,6 +25,7 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 - Static spin structure factors
 - Dynamical structure factors `S(q, ω)` using Lanczos or KPM
 - Common initial states and local observables
+- Optional DMRG and TDVP for long chains through [ITensorMPS.jl](https://github.com/ITensor/ITensorMPS.jl)
 
 ## Installation
 
@@ -71,6 +72,15 @@ Real-time evolution uses the same high-level interface:
 
 ```julia
 ψt = time_evolve(model, ψ0, 0.5; method=:krylov)
+```
+
+For chains that are too long for exact methods, load ITensorMPS.jl and build the model without its many-body basis:
+
+```julia
+using SpinDynamics, ITensorMPS
+
+model = XXZChain(100; nup=50, basis=false)
+E0, ψ0 = groundstate(model; method=:dmrg)
 ```
 
 
