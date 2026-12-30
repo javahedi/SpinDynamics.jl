@@ -55,4 +55,6 @@ apply_rescaled_H!
 
 ```@docs
 dynamical_structure_factor
+spin_correlations
+SpinCorrelations
 ```

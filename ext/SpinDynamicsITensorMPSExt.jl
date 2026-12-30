@@ -1,6 +1,8 @@
 module SpinDynamicsITensorMPSExt
 
 using ITensorMPS
+using ITensorMPS: ITensor, dag, op, scalar
+using LinearAlgebra: norm
 using SpinDynamics
 using SpinDynamics: Model
 
@@ -141,6 +143,30 @@ _has_long_bonds(model::Model) =
     any(b -> abs(b[1] - b[2]) > 1, model.hopping_list) ||
     any(b -> abs(b[1] - b[2]) > 1, model.zz_list)
 
+# Evolve ψ by one time step.
+function _tdvp_step(
+    H::MPO, ψ::MPS, dt::Real;
+    maxdim, cutoff, nsite, krylov_expand,
+    outputlevel=0,
+    updater_backend="applyexp",     # much faster here than the default "exponentiate"
+    kwargs...,
+)
+    # Two-site TDVP cannot create the entanglement that bonds beyond
+    # nearest neighbours need, so enlarge the bond basis first.
+    if krylov_expand
+        χ = min(last(maxdim), max(20, 2 * maxlinkdim(ψ)))
+        ψ = expand(
+            ψ, H;
+            alg="global_krylov", krylovdim=2, cutoff=1e-8,
+            apply_kwargs=(; maxdim=χ, cutoff=1e-12),
+        )
+    end
+    return tdvp(
+        H, -im * dt, ψ;
+        nsteps=1, nsite, maxdim, cutoff, outputlevel, updater_backend, kwargs...,
+    )
+end
+
 function SpinDynamics.time_evolve(
     model::Model,
     ψ0::MPS,
@@ -152,7 +178,6 @@ function SpinDynamics.time_evolve(
     nsite::Int=2,
     krylov_expand::Bool=_has_long_bonds(model),
     outputlevel::Int=0,
-    updater_backend="applyexp",     # much faster here than the default "exponentiate"
     kwargs...,
 )
     method === :tdvp || throw(ArgumentError(
@@ -164,23 +189,12 @@ function SpinDynamics.time_evolve(
 
     H = MPO(model, siteinds(ψ0))
     nsteps = ceil(Int, abs(t) / dt)
-    τ = -im * t / nsteps
 
     ψ = ψ0
     for _ in 1:nsteps
-        # Two-site TDVP cannot create the entanglement that bonds beyond
-        # nearest neighbours need, so enlarge the bond basis first.
-        if krylov_expand
-            χ = min(last(maxdim), max(20, 2 * maxlinkdim(ψ)))
-            ψ = expand(
-                ψ, H;
-                alg="global_krylov", krylovdim=2, cutoff=1e-8,
-                apply_kwargs=(; maxdim=χ, cutoff=1e-12),
-            )
-        end
-        ψ = tdvp(
-            H, τ, ψ;
-            nsteps=1, nsite, maxdim, cutoff, outputlevel, updater_backend, kwargs...,
+        ψ = _tdvp_step(
+            H, ψ, t / nsteps;
+            maxdim, cutoff, nsite, krylov_expand, outputlevel, kwargs...,
         )
     end
     _warn_if_saturated(ψ, maxdim, "TDVP")
@@ -239,6 +253,121 @@ function SpinDynamics.structure_factor(model::Model, ψ::MPS)
         2π * n / L => sum(C[r + 1] * cos(2π * n * r / L) for r in 0:(L - 1))
         for n in 0:(L - 1)
     )
+end
+
+# --------------------------------------------------
+# Correlations in space and time, and S(q, ω)
+# --------------------------------------------------
+
+# The operator O that creates the excitation, and O†
+function _excitation_names(component::Symbol)
+    component === :zz && return "Sz", "Sz"
+    component === :pm && return "S-", "S+"
+    component === :mp && return "S+", "S-"
+    throw(ArgumentError("unsupported component: $component; expected :zz, :pm or :mp"))
+end
+
+# ⟨ψ|Aⱼ|ϕ⟩ for every site j, in one sweep from each side
+function _local_matrix_elements(ψ::MPS, A::String, ϕ::MPS)
+    L = length(ψ)
+    s = siteinds(ψ)
+    bra = dag(ITensorMPS.sim(ITensorMPS.linkinds, ψ))
+
+    right = Vector{ITensor}(undef, L + 1)
+    right[L + 1] = ITensor(1)
+    for j in L:-1:2
+        right[j] = right[j + 1] * ϕ[j] * bra[j]
+    end
+
+    values = Vector{ComplexF64}(undef, L)
+    left = ITensor(1)
+    for j in 1:L
+        Aϕ = ITensorMPS.noprime(op(A, s[j]) * ϕ[j])
+        values[j] = scalar(left * Aϕ * bra[j] * right[j + 1])
+        left = left * ϕ[j] * bra[j]
+    end
+    return values
+end
+
+function SpinDynamics.spin_correlations(
+    model::Model,
+    ψ0::MPS;
+    tmax::Real,
+    component::Symbol=:zz,
+    sources=:center,
+    dt::Real=0.2,
+    maxdim=400,
+    cutoff=1e-7,
+    nsite::Int=2,
+    krylov_expand::Bool=_has_long_bonds(model),
+    outputlevel::Int=0,
+    kwargs...,
+)
+    _check_length(model, ψ0)
+    dt > 0 || throw(ArgumentError("dt must be positive"))
+    tmax > 0 || throw(ArgumentError("tmax must be positive"))
+    create, measure = _excitation_names(component)
+    sites = SpinDynamics.DynamicalCorrelations.source_sites(model, sources)
+
+    s = siteinds(ψ0)
+    ψ0 = ITensorMPS.normalize(ψ0)
+    E0 = real(inner(ψ0', MPO(model, s), ψ0))
+    # With the energy of ψ0 as zero, ⟨ψ0|Oⱼ†(t) = ⟨ψ0|Oⱼ† exp(-iHt).
+    H = MPO(OpSum(model) + (-E0, "Id", 1), s)
+
+    nsteps = ceil(Int, tmax / dt - 1e-9)
+    times = collect(range(0.0, tmax; length=nsteps + 1))
+    values = zeros(ComplexF64, model.L, length(sites), nsteps + 1)
+    χ = zeros(Int, length(sites))
+
+    Threads.@threads for n in eachindex(sites)
+        c = sites[n]
+        ϕ = orthogonalize(ψ0, c)
+        ϕ[c] = ITensorMPS.noprime(op(create, s[c]) * ϕ[c])
+        scale = norm(ϕ)
+        scale < 1e-12 && continue       # O_c annihilates ψ0
+        ϕ[c] /= scale
+
+        for k in 0:nsteps
+            if k > 0
+                ϕ = _tdvp_step(
+                    H, ϕ, tmax / nsteps; maxdim, cutoff, nsite, krylov_expand, kwargs...,
+                )
+            end
+            values[:, n, k + 1] = scale .* _local_matrix_elements(ψ0, measure, ϕ)
+            if outputlevel > 0
+                println("source $c: t = $(round(times[k + 1]; digits=4)) of $tmax, " *
+                        "bond dimension $(maxlinkdim(ϕ))")
+                flush(stdout)
+            end
+        end
+        χ[n] = maxlinkdim(ϕ)
+    end
+
+    if maximum(χ) >= last(maxdim)
+        @warn "TDVP reached the maximum bond dimension $(maximum(χ)); the correlations " *
+              "may be inaccurate at long times. Increase `maxdim` and compare."
+    end
+    return SpinCorrelations(values, sites, times, component)
+end
+
+function SpinDynamics.dynamical_structure_factor(
+    model::Model,
+    ψ0::MPS,
+    q::AbstractVector,
+    ω::AbstractVector;
+    method::Symbol=:tdvp,
+    eta::Real=0.1,
+    tmax::Real=4 / eta,
+    kwargs...,
+)
+    method === :tdvp || throw(ArgumentError(
+        "unsupported dynamical structure-factor method for an MPS: $method; use :tdvp"
+    ))
+    eta > 0 || throw(ArgumentError("eta must be positive"))
+    SpinDynamics.SpinModel.momentum_list(model, q)      # fail before the long part
+    C = spin_correlations(model, ψ0; tmax, kwargs...)
+    return dynamical_structure_factor(model, C, q, ω; eta)
 end
 
 end # module

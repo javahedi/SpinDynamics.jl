@@ -68,7 +68,13 @@ structure_factor(model, ψt)       # structure_factor(model, ψt, q) for ladders
 entanglement_entropy(ψt, model)
 ```
 
-`dynamical_structure_factor` is not available for matrix product states yet.
+## Dynamical structure factor
+
+```julia
+S = dynamical_structure_factor(model, ψ0, q, ω; eta = 0.1)
+```
+
+This evolves a local excitation of the ground state with TDVP and Fourier transforms its correlations. [S(q, ω) with matrix product states](mps_sqw.md) explains the method and how to check its accuracy.
 
 ## Using ITensorMPS.jl directly
 

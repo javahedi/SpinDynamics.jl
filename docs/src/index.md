@@ -15,7 +15,7 @@ It provides tools for constructing spin models, computing ground states, perform
 - Static structure factors, in one and two dimensions
 - Dynamical structure factors using Lanczos
 - Dynamical structure factors using the Kernel Polynomial Method (KPM)
-- DMRG ground states and TDVP time evolution of long chains through ITensorMPS.jl
+- DMRG ground states, TDVP time evolution and `S(q, ω)` of long chains through ITensorMPS.jl
 - Thermal averages, correlation functions and `S(q, ω)` at finite temperature
 - Semiclassical dynamics of large systems with DTWA and cluster TWA
 
@@ -46,6 +46,7 @@ Pages = [
     "driven.md",
     "spectroscopy.md",
     "mps.md",
+    "mps_sqw.md",
     "thermal.md",
     "semiclassics.md",
     "api.md",

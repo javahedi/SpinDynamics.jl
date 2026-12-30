@@ -115,3 +115,49 @@ end
         @test_throws ArgumentError entanglement_entropy(ψ, model; sites=2:3)
     end
 end
+
+@testset "Dynamical structure factor of an MPS" begin
+    ω = collect(-2.0:0.25:5.0)
+
+    # With every site as a source, this is the same quantity as from Lanczos.
+    @testset "$name, $component" for (name, model, q, component) in (
+        ("chain", XXZChain(6; Jz=0.7, nup=3), [0.0, 1.0, π], :zz),
+        ("magnetized", XXZChain(6; hz=-0.8, nup=4), [0.0, 1.0, π], :pm),
+        ("magnetized", XXZChain(6; hz=-0.8, nup=4), [0.0, 1.0, π], :mp),
+        ("no fixed nup", XXZChain(5; hz=0.3), [1.0, π], :pm),
+        ("ladder", XXZModel(Ladder(3); Jxy=(1, 2), Jz=(1, 2), nup=3), [(0, π), (π, π)], :zz),
+    )
+        _, ψ_exact = groundstate(model)
+        _, ψ = groundstate(model; method=:dmrg)
+        exact = dynamical_structure_factor(
+            model, ψ_exact, q, ω; component, eta=0.6, broaden=:gauss)
+        S = dynamical_structure_factor(
+            model, ψ, q, ω; component, eta=0.6, tmax=8, sources=:all)
+        @test S ≈ exact atol=1e-3
+    end
+
+    model = XXZChain(8; nup=4, basis=false)
+    _, ψ = groundstate(model; method=:dmrg)
+    C = spin_correlations(model, ψ; tmax=1, dt=0.1)
+    @test C.sources == [4, 5]
+    @test C.times ≈ 0:0.1:1
+    # At t = 0, these are the static correlations.
+    @test C.values[:, :, 1] ≈ correlation_matrix(ψ, "Sz", "Sz")[:, 4:5] atol=1e-8
+    # The two sources are mirror images.
+    @test C.values[:, 1, :] ≈ reverse(C.values[:, 2, :]; dims=1) atol=1e-4
+
+    @test dynamical_structure_factor(model, C, [π], ω; eta=4) ≈
+          dynamical_structure_factor(model, ψ, [π], ω; eta=4, dt=0.1)
+    @test_logs (:warn, r"ringing") dynamical_structure_factor(model, C, [π], ω; eta=1)
+    @test_logs (:warn, r"bond dimension") match_mode=:any spin_correlations(
+        model, ψ; tmax=0.2, maxdim=4)
+    @test redirect_stdout(devnull) do
+        spin_correlations(model, ψ; tmax=0.2, dt=0.1, outputlevel=1).values ≈ C.values[:, :, 1:3]
+    end
+    @test_throws ArgumentError dynamical_structure_factor(model, C, [π], [40.0])
+    @test_throws ArgumentError dynamical_structure_factor(model, ψ, [π], ω; method=:lanczos)
+    @test_throws ArgumentError dynamical_structure_factor(model, ψ, [(π, π)], ω)
+    @test_throws ArgumentError spin_correlations(model, ψ; tmax=1, component=:xx)
+    @test_throws ArgumentError spin_correlations(model, ψ; tmax=1, sources=9)
+    @test_throws ArgumentError spin_correlations(model, ψ; tmax=1, sources=:edge)
+end

@@ -54,6 +54,8 @@ S_kpm = dynamical_structure_factor(
 )
 ```
 
+For chains that are too long for these two methods, see [S(q, ω) with matrix product states](mps_sqw.md).
+
 Both approaches describe the same spectral structure but use different numerical representations and broadening mechanisms.
 
 ```@raw html
