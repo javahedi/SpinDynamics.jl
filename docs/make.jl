@@ -11,6 +11,7 @@ makedocs(
     pages = [
         "Home" => "index.md",
         "Time evolution" => "time_evolution.md",
+        "Ramps and Floquet driving" => "driven.md",
         "Spectroscopy" => "spectroscopy.md",
         "Matrix product states" => "mps.md",
         "Finite temperature" => "thermal.md",

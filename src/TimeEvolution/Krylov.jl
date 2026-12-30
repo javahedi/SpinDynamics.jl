@@ -76,6 +76,7 @@ module Krylov
             m_eff = m
             exact = false       # Krylov space closed under H
             scale = 0.0
+            bound = 1.0         # of leakage(remaining), if the space ends here
             for j in 1:m
                 applyH!(w, V[j], model)
                 α[j] = real(dot(V[j], w))
@@ -89,6 +90,12 @@ module Krylov
                 if β[j] <= 1e-13 * scale
                     m_eff = j
                     exact = true
+                    break
+                end
+                # Short steps don't need all m vectors.
+                bound *= β[j] * (j == 1 ? 1.0 : remaining / (j - 1))
+                if !imaginary && bound <= tol / abs(t)
+                    m_eff = j
                     break
                 end
                 if j < m

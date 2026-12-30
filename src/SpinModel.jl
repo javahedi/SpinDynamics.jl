@@ -1,6 +1,6 @@
 module SpinModel
 
-    export Model, build_model, nn_hopping, long_range_hopping, XXZChain, momenta
+    export Model, DrivenModel, build_model, nn_hopping, long_range_hopping, XXZChain, momenta
     using ..Basis
 
     mutable struct Model
@@ -49,13 +49,108 @@ module SpinModel
     end
 
     # Exact methods need the many-body basis.
-    function require_basis(model::Model)
+    function require_basis(model)
         isempty(model.states) && throw(ArgumentError(
             "this model was built with basis=false and has no many-body basis; " *
             "rebuild it with basis=true or use a matrix-product-state method"
         ))
         return nothing
     end
+
+    """
+        DrivenModel(H0, f1 => V1, f2 => V2, ...)
+
+    Time-dependent Hamiltonian `H(t) = H0 + f1(t) V1 + f2(t) V2 + ...`.
+
+    `H0`, `V1`, `V2`, ... are models with the same `L` and `nup`, and each `f(t)` returns a
+    real number. Evolve a state with `time_evolve`.
+
+    Calling a `DrivenModel` returns the `Model` at one instant: `groundstate(H(0.0))` is the
+    ground state of `H` at `t = 0`.
+
+    For a chain with uniform couplings, [`XXZChain`](@ref) accepts functions of time directly.
+
+    # Example
+    ```julia
+    chain = XXZChain(12; nup=6)
+    staggered = build_model(12; nup=6, onsite_field=[(-1.0)^i for i in 1:12])
+    H = DrivenModel(chain, (t -> 0.5cos(4t)) => staggered)
+    ```
+    """
+    struct DrivenModel
+        L::Int
+        nup::Union{Nothing,Int}
+        mode::Symbol
+        states::Vector{UInt64}
+        idxmap::Dict{UInt64,Int}
+        drives::Vector{Any}
+        # Column 1 of each matrix holds H0, column k + 1 holds the k-th drive.
+        hopping_bonds::Vector{Tuple{Int,Int}}
+        hopping::Matrix{Float64}
+        zz_bonds::Vector{Tuple{Int,Int}}
+        zz::Matrix{Float64}
+        onsite_field::Matrix{Float64}
+    end
+
+    function DrivenModel(H0::Model, drives::Pair...)
+        models = Model[H0]
+        for (_, V) in drives
+            V isa Model || throw(ArgumentError(
+                "each drive must be a pair f => V of a function and a Model"
+            ))
+            V.L == H0.L && V.nup == H0.nup && length(V.states) == length(H0.states) ||
+                throw(ArgumentError("all terms must have the same L, nup and basis"))
+            push!(models, V)
+        end
+
+        hopping_bonds, hopping = _merge_bonds([m.hopping_list for m in models])
+        zz_bonds, zz = _merge_bonds([m.zz_list for m in models])
+        return DrivenModel(
+            H0.L, H0.nup, H0.mode, H0.states, H0.idxmap, Any[f for (f, _) in drives],
+            hopping_bonds, hopping, zz_bonds, zz,
+            reduce(hcat, [m.onsite_field for m in models]),
+        )
+    end
+
+    # One row of strengths per distinct bond, one column per list
+    function _merge_bonds(lists)
+        rows = Dict{Tuple{Int,Int},Int}()
+        bonds = Tuple{Int,Int}[]
+        for list in lists, (i, j, J) in list
+            iszero(J) && continue
+            get!(rows, minmax(i, j)) do
+                push!(bonds, minmax(i, j))
+                length(bonds)
+            end
+        end
+        strengths = zeros(length(bonds), length(lists))
+        for (k, list) in enumerate(lists), (i, j, J) in list
+            iszero(J) || (strengths[rows[minmax(i, j)], k] += J)
+        end
+        return bonds, strengths
+    end
+
+    # Weights of H0 and of each drive at time t
+    function drive_weights(H::DrivenModel, t::Real)
+        weights = ones(length(H.drives) + 1)
+        for (k, f) in enumerate(H.drives)
+            weights[k+1] = f(t)
+            isfinite(weights[k+1]) ||
+                throw(ArgumentError("drive $k is not finite at t = $t"))
+        end
+        return weights
+    end
+
+    # The Model Σₖ weights[k] Hₖ, sharing the basis of H
+    function weighted_model(H::DrivenModel, weights::Vector{Float64})
+        bonds(list, J) = [(i, j, Jij) for ((i, j), Jij) in zip(list, J)]
+        return Model(H.L, H.nup, H.mode, H.states, H.idxmap,
+                     bonds(H.hopping_bonds, H.hopping * weights),
+                     H.onsite_field * weights,
+                     bonds(H.zz_bonds, H.zz * weights))
+    end
+
+    (H::DrivenModel)(t::Real) = weighted_model(H, drive_weights(H, t))
 
     function nn_hopping(L::Int, J::Float64)
         [(i, i+1, J) for i in 1:(L-1)]
@@ -72,6 +167,10 @@ module SpinModel
 
     Construct a nearest-neighbor spin-1/2 XXZ chain.
 
+    `Jxy`, `Jz` and `hz` can also be functions of time, for example
+    `Jz = t -> 1 + 0.5cos(3t)`. The result is then a [`DrivenModel`](@ref) instead of a
+    `Model`.
+
     # Arguments
     - `L`: Number of lattice sites.
     - `Jxy`: XY exchange coupling.
@@ -84,13 +183,23 @@ module SpinModel
     """
     function XXZChain(
         L::Int;
-        Jxy::Real=1.0,
-        Jz::Real=1.0,
-        hz::Real=0.0,
+        Jxy::Union{Real,Function}=1.0,
+        Jz::Union{Real,Function}=1.0,
+        hz::Union{Real,Function}=0.0,
         nup::Union{Nothing,Int}=nothing,
         boundary::Symbol=:open,
         basis::Bool=true,
     )
+        if !(Jxy isa Real && Jz isa Real && hz isa Real)
+            chain(Jxy, Jz, hz) = XXZChain(L; Jxy, Jz, hz, nup, boundary, basis)
+            static(J) = J isa Real ? J : 0.0
+            drives = Pair[]
+            Jxy isa Real || push!(drives, Jxy => chain(1.0, 0.0, 0.0))
+            Jz isa Real || push!(drives, Jz => chain(0.0, 1.0, 0.0))
+            hz isa Real || push!(drives, hz => chain(0.0, 0.0, 1.0))
+            return DrivenModel(chain(static(Jxy), static(Jz), static(hz)), drives...)
+        end
+
         hopping = [(i, i + 1, Float64(Jxy) / 2 )  for i in 1:(L - 1)]
         zz = [(i, i + 1, Float64(Jz)) for i in 1:(L - 1)]
 

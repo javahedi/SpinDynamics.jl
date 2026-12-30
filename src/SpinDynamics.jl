@@ -9,7 +9,7 @@ module SpinDynamics
 
     include("SpinModel.jl")
     using .SpinModel
-    export Model, build_model, nn_hopping, long_range_hopping, XXZChain, momenta
+    export Model, DrivenModel, build_model, nn_hopping, long_range_hopping, XXZChain, momenta
 
     include("Hamiltonian.jl")
     using .Hamiltonian
@@ -61,6 +61,11 @@ module SpinDynamics
        run_kpm_dynamical,
        kpm_correlation_matrix,
        Sqω
+
+
+    include("Floquet.jl")
+    using .Floquet
+    export stroboscopic, floquet_operator, floquet_spectrum
 
 
     include("Typicality.jl")

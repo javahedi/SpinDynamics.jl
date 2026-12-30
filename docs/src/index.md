@@ -11,6 +11,7 @@ It provides tools for constructing spin models, computing ground states, perform
 - Lanczos ground-state calculations
 - Krylov time evolution
 - Chebyshev time evolution
+- Time-dependent Hamiltonians: ramps, and Floquet drives with quasienergies
 - Static structure factors
 - Dynamical structure factors using Lanczos
 - Dynamical structure factors using the Kernel Polynomial Method (KPM)
@@ -42,6 +43,7 @@ println("Ground-state energy: ", E0)
 ```@contents
 Pages = [
     "time_evolution.md",
+    "driven.md",
     "spectroscopy.md",
     "mps.md",
     "thermal.md",
