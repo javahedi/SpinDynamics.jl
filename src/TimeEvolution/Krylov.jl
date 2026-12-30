@@ -40,157 +40,158 @@ module Krylov
     end
 
 
+    # Evolve `ψ` in place by `t`, splitting `t` into as many substeps as the
+    # Krylov dimension `m` needs to keep the estimated error below `tol`.
+    # `V` holds at least `m` work vectors and `w` is one more.
+    function _krylov_evolve!(
+        ψ::Vector{ComplexF64}, t::Float64, applyH!, model::SpinModel.Model,
+        V::Vector{Vector{ComplexF64}}, w::Vector{ComplexF64};
+        m::Int, tol::Float64, max_steps::Int,
+    )
+        m >= 1 || throw(ArgumentError("kry_m must be at least 1"))
+        tol > 0 || throw(ArgumentError("tol must be positive"))
+        isfinite(t) || throw(ArgumentError("evolution time must be finite"))
+
+        m = min(m, length(ψ))
+        α = zeros(Float64, m)
+        β = zeros(Float64, m)
+        remaining = abs(t)
+        steps = 0
+
+        while remaining > 0
+            steps += 1
+            steps <= max_steps || throw(ArgumentError(
+                "Krylov evolution needs more than $max_steps substeps; " *
+                "increase kry_m, tol, or max_steps"
+            ))
+
+            norm0 = norm(ψ)
+            @. V[1] = ψ / norm0
+
+            m_eff = m
+            exact = false       # Krylov space closed under H
+            scale = 0.0
+            for j in 1:m
+                applyH!(w, V[j], model)
+                α[j] = real(dot(V[j], w))
+                @. w -= α[j] * V[j]
+                if j > 1
+                    @. w -= β[j-1] * V[j-1]
+                end
+                β[j] = norm(w)
+                scale = max(scale, abs(α[j]), β[j])
+
+                if β[j] <= 1e-13 * scale
+                    m_eff = j
+                    exact = true
+                    break
+                end
+                if j < m
+                    @. V[j+1] = w / β[j]
+                end
+            end
+
+            D, Q = eigen(SymTridiagonal(α[1:m_eff], β[1:m_eff-1]))
+            weights = Q[1, :]
+            coefficients(τ) = Q * (cis.(-sign(t) * τ .* D) .* weights)
+
+            τ = remaining
+            if !exact
+                # No m-dimensional Krylov space resolves phases beyond about m,
+                # so larger steps are never worth testing.
+                radius = (D[end] - D[1]) / 2
+                if radius > 0
+                    τ = min(τ, m_eff / radius)
+                end
+                # Leakage out of the Krylov space, as an error per unit time.
+                while β[m_eff] * abs(coefficients(τ)[end]) > tol / abs(t)
+                    τ /= 2
+                    τ > abs(t) / (2.0 * max_steps) || throw(ArgumentError(
+                        "Krylov evolution needs more than $max_steps substeps; " *
+                        "increase kry_m, tol, or max_steps"
+                    ))
+                end
+            end
+
+            y = coefficients(τ)
+            fill!(ψ, 0)
+            for k in 1:m_eff
+                @. ψ += norm0 * y[k] * V[k]
+            end
+
+            remaining = τ == remaining ? 0.0 : remaining - τ
+        end
+
+        return ψ
+    end
+
+
     """
-        krylov_time_evolve!(ψ_out, ψ_in, dt, applyH!, model, ws; m=30)
+        krylov_time_evolve!(ψ_out, ψ_in, dt, applyH!, model, ws;
+                            kry_m=30, tol=1e-10, max_steps=100_000)
+
     Advance the state vector `ψ_in` by time `dt` using Krylov–Lanczos time evolution,
-    writing the result into `ψ_out`.
+    writing the normalized result into `ψ_out`.
+
+    `dt` can be arbitrarily long: it is split into substeps internally so that the
+    estimated total error stays below `tol`.
 
     - `ψ_out`, `ψ_in` are `Vector{ComplexF64}` of length N
     - `applyH!(out, vec, model)` applies H·vec into out
     - `model`: SpinModel.Model
     - `ws`: KrylovWorkspace (preallocated)
-    - `m`: Krylov subspace dimension
-
+    - `kry_m`: Krylov subspace dimension used in each substep
+    - `max_steps`: throw an `ArgumentError` if more substeps would be needed
     """
     function krylov_time_evolve!(ψ_out::Vector{ComplexF64},
                                 ψ_in::Vector{ComplexF64},
                                 dt::Float64,
                                 applyH!, model::SpinModel.Model,
                                 ws::KrylovWorkspace;
-                                kry_m::Int=30)
+                                kry_m::Int=30, tol::Float64=1e-10,
+                                max_steps::Int=100_000)
 
-        n = length(ψ_in)
-        @assert length(ψ_out) == n
+        @assert length(ψ_out) == length(ψ_in)
         @assert length(ws.V) ≥ kry_m
 
-        V, α, β, w, e1 = ws.V, ws.α, ws.β, ws.w, ws.e1
-
-        norm0 = norm(ψ_in)
-        if norm0 == 0
-            copyto!(ψ_out, ψ_in)
+        copyto!(ψ_out, ψ_in)
+        if iszero(norm(ψ_in))
             return ψ_out
         end
 
-        # first Krylov vector
-        copyto!(V[1], ψ_in)
-        V[1] ./= norm0
-
-        m_eff = kry_m
-        for j in 1:kry_m
-           
-            applyH!(w, V[j], model)
-            
-
-            α[j] = dot(V[j], w)
-            w .-= α[j] .* V[j]
-            if j > 1
-                w .-= β[j-1] .* V[j-1]
-            end
-
-            if j < kry_m
-                β[j] = norm(w)
-                if abs(β[j]) < 1e-14
-                    m_eff = j
-                    break
-                end
-                copyto!(V[j+1], w)
-                V[j+1] ./= β[j]
-            end
-        end
-
-        # reduced matrix
-        TR = SymTridiagonal(view(α, 1:m_eff), view(β, 1:m_eff-1))
-        eig = eigen(Hermitian(TR))
-        D, Q = eig.values, eig.vectors
-
-        fill!(e1, 0)           # zero out instead of mul!
-        e1[1] = norm0
-        y = Q * (Diagonal(exp.(-1im .* D .* dt)) * (Q' * e1))
-
-        # reconstruct ψ_out
-        fill!(ψ_out, 0)
-        for k in 1:m_eff
-            @. ψ_out += y[k] * V[k]
-        end
-
+        _krylov_evolve!(ψ_out, dt, applyH!, model, ws.V, ws.w;
+                        m=kry_m, tol=tol, max_steps=max_steps)
         ψ_out ./= norm(ψ_out)
         return nothing
     end
 
 
-    
-    
     """
-        krylov_time_evolve(ψ0, t, applyH!, model::SpinModel.Model; m=30)
+        krylov_time_evolve(ψ0, t, applyH!, model;
+                           kry_m=30, tol=1e-10, max_steps=100_000)
 
-        - ψ0: Vector{ComplexF64} (sector basis)
-        - applyH!: function of signature (out, vec, p, states, idxmap)
-        - model: SpinModel.Model
+    Return the normalized state `exp(-iHt) ψ0` using Krylov–Lanczos time evolution.
 
-        NOTE: 
-        If dt is fixed → you can precompute Q, D once and reuse.
-        If only dt changes → you can reuse Q and just update exp.(-1im*D*dt). 
-        That avoids the eigen call each step.
-        
-        """
-    function krylov_time_evolve(ψ0::AbstractVector{T}, dt::Float64,
-                applyH!, model::SpinModel.Model; kry_m::Int=30) where T<:Number
+    `t` can be arbitrarily long: it is split into substeps internally so that the
+    estimated total error stays below `tol`. A larger `kry_m` uses more memory but
+    allows longer substeps. An `ArgumentError` is thrown if more than `max_steps`
+    substeps would be needed.
+    """
+    function krylov_time_evolve(ψ0::AbstractVector{<:Number}, dt::Float64,
+                                applyH!, model::SpinModel.Model;
+                                kry_m::Int=30, tol::Float64=1e-10,
+                                max_steps::Int=100_000)
+        ψt = Vector{ComplexF64}(ψ0)
+        iszero(norm(ψt)) && return ψt
 
-            n = length(ψ0)
-            V = Vector{Vector{T}}(undef, kry_m)
-            α = zeros(ComplexF64, kry_m)  # CHANGED: Use ComplexF64
-            β = zeros(ComplexF64, kry_m-1)  # CHANGED: Use ComplexF64
-            w = zeros(T, n)
-
-            norm0 = norm(ψ0)
-            if norm0 == 0
-                return copy(ψ0)
-            end
-            V[1] = copy(ψ0) / norm0
-
-            m_eff = kry_m
-            for j in 1:kry_m
-                applyH!(w, V[j], model)
-
-                α[j] = dot(V[j], w)  # CHANGED: Use full complex dot product
-                w .-= α[j] .* V[j]
-                if j > 1
-                    w .-= β[j-1] .* V[j-1]
-                end
-                if j < kry_m
-                    β[j] = norm(w)
-                    if abs(β[j]) < 1e-14
-                        m_eff = j
-                        α = α[1:m_eff]
-                        β = β[1:(m_eff-1)]
-                        V = V[1:m_eff]
-                        break
-                    end
-                    V[j+1] = copy(w / β[j])
-                end
-            end
-
-            # build tridiagonal and exponentiate
-            # CHANGED: Use Tridiagonal for complex values
-            TR = Tridiagonal(β[1:(m_eff-1)], α[1:m_eff], β[1:(m_eff-1)])
-            eig = eigen(Matrix(TR))  # CHANGED: Convert to matrix for complex eigen
-
-            D = eig.values
-            Q = eig.vectors
-            U_T = Q * Diagonal(exp.(-1im .* D .* dt)) * Q'
-            e1 = zeros(ComplexF64, m_eff); e1[1] = norm0  # CHANGED: ComplexF64
-            y = U_T * e1
-
-            # reconstruct complex ψt
-            ψt = zeros(ComplexF64, n)  # CHANGED: ComplexF64
-            for k in 1:m_eff
-                ψt .+= y[k] .* V[k]
-            end
-
-            ψt ./= norm(ψt)
-            return ψt
+        n = length(ψt)
+        V = [Vector{ComplexF64}(undef, n) for _ in 1:min(kry_m, n)]
+        w = Vector{ComplexF64}(undef, n)
+        _krylov_evolve!(ψt, dt, applyH!, model, V, w;
+                        m=kry_m, tol=tol, max_steps=max_steps)
+        ψt ./= norm(ψt)
+        return ψt
     end
-    
 
 
     # ---------------------------------------------------------
@@ -211,8 +212,8 @@ module Krylov
 
 
         # Observables
-        mags = magnetization_per_site_sector(ψt, model)
-        Sq   = structure_factor_Sq_sector(ψt, model)
+        mags = magnetization_per_site(ψt, model)
+        Sq   = structure_factor_Sq(ψt, model)
         return mags, Sq
     end
 

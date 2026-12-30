@@ -59,6 +59,16 @@ Energy bounds may be supplied explicitly:
 
 If `Ebounds` is not supplied, the high-level interface estimates the spectral bounds automatically.
 
+## Long times
+
+Both methods split `t` into substeps internally, so a single call can cover a long evolution time. The keyword `tol` (default `1e-10`) sets the target for the total error:
+
+```julia
+ψt = time_evolve(model, ψ0, 50.0; method = :krylov, tol = 1e-8)
+```
+
+A larger `kry_m` or `cheb_n` gives fewer, longer substeps.
+
 ## Example
 
 A simple initial state can be constructed by flipping a single spin in the center of the chain:
