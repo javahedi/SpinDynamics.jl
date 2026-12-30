@@ -1,6 +1,7 @@
 module LanczosSqw
 
     using LinearAlgebra
+    using LinearAlgebra: LAPACK
     using FFTW
     using Base.Threads
 
@@ -20,10 +21,9 @@ module LanczosSqw
                                     ω_range::AbstractVector{Float64};
                                     eta::Float64=0.05, broaden::Symbol=:lorentz)
 
-        T = SymTridiagonal(α, β)
-        eig = eigen(T)
-        θ = eig.values
-        Q = eig.vectors
+        # The QL algorithm. The default solver of `eigen(SymTridiagonal(α, β))` can fail when
+        # Lanczos has produced several copies of an eigenvalue.
+        θ, Q = LAPACK.stev!('V', copy(α), copy(β))
         w = abs2.(Q[1, :]) .* (norm_phi^2)
 
         if broaden == :lorentz
