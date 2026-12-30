@@ -19,11 +19,12 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 ## Features
 
 - Spin-1/2 models in the full Hilbert space or fixed-`nup` sectors
+- Chains, ladders, and square, triangular and honeycomb lattices, or any list of bonds
 - Matrix-free Hamiltonian application
 - Lanczos ground-state calculations
 - Krylov and Chebyshev real-time evolution
 - Time-dependent Hamiltonians: ramps, and Floquet drives with quasienergies
-- Static spin structure factors
+- Static spin structure factors `S(q)`, in one and two dimensions
 - Dynamical structure factors `S(q, ω)` using Lanczos or KPM, longitudinal (`SᶻSᶻ`) and transverse (`S⁺S⁻`, `S⁻S⁺`)
 - Entanglement entropy (von Neumann and Rényi) of any set of sites
 - Common initial states and local observables
@@ -72,6 +73,15 @@ S = dynamical_structure_factor(
 )
 ```
 
+For a ladder or a two-dimensional lattice, momenta are vectors:
+
+```julia
+lattice = SquareLattice(4, 4; boundary=:periodic)
+model = XXZModel(lattice; nup=8)
+E0, ψ0 = groundstate(model)
+S = dynamical_structure_factor(model, ψ0, [(π, 0), (π, π)], ω)
+```
+
 Real-time evolution uses the same high-level interface:
 
 ```julia
@@ -109,6 +119,7 @@ Runnable scripts are kept in [`examples/`](examples/):
 - [`example_kpmSqw.jl`](examples/example_kpmSqw.jl)
 - [`example_time_evolution.jl`](examples/example_time_evolution.jl)
 - [`example_transverseSqw.jl`](examples/example_transverseSqw.jl): `S⁺S⁻` and `S⁻S⁺` spectra
+- [`example_lattices.jl`](examples/example_lattices.jl): structure factors of a ladder and 2D lattices
 - [`example_entanglement.jl`](examples/example_entanglement.jl): entanglement entropy
 - [`example_ramp.jl`](examples/example_ramp.jl): ramp through a phase transition
 - [`example_floquet.jl`](examples/example_floquet.jl): heating and quasienergies under periodic driving
@@ -123,6 +134,7 @@ The plotting dependencies used by these scripts are isolated in `examples/Projec
 | Task | Function |
 | --- | --- |
 | XXZ model construction | `XXZChain` |
+| XXZ model on a lattice | `XXZModel` with `Ladder`, `SquareLattice`, `TriangularLattice` or `HoneycombLattice` |
 | Momentum grid | `momenta` |
 | Ground state | `groundstate` |
 | Real-time evolution | `time_evolve` |

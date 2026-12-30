@@ -175,13 +175,14 @@ module Typicality
 
     function typicality_sqw(
         model::SpinModel.Model, β::Float64,
-        q_list::Vector{Float64}, ω_range::Vector{Float64};
+        q_list::AbstractVector, ω_range::Vector{Float64};
         eta::Real=0.1, samples::Int=1, rng::AbstractRNG=Random.default_rng(),
         kry_m::Int=30, tol::Float64=1e-10,
         starts=_random_vectors(model, samples, rng), component::Symbol=:zz,
     )
         eta > 0 || throw(ArgumentError("eta must be positive"))
         _check(model, β)
+        q_list = SpinModel.momentum_list(model, q_list)
         excite, target = excitation_operator(model, component)
         target === nothing && return zeros(length(q_list), length(ω_range))
 

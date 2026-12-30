@@ -6,13 +6,13 @@ It provides tools for constructing spin models, computing ground states, perform
 
 ## Features
 
-- XXZ spin-chain models
+- XXZ models on chains, ladders, and square, triangular and honeycomb lattices
 - Matrix-free Hamiltonian application
 - Lanczos ground-state calculations
 - Krylov time evolution
 - Chebyshev time evolution
 - Time-dependent Hamiltonians: ramps, and Floquet drives with quasienergies
-- Static structure factors
+- Static structure factors, in one and two dimensions
 - Dynamical structure factors using Lanczos
 - Dynamical structure factors using the Kernel Polynomial Method (KPM)
 - DMRG ground states and TDVP time evolution of long chains through ITensorMPS.jl

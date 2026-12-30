@@ -12,10 +12,19 @@ module SpinModel
         hopping_list::Vector{Tuple{Int,Int,Float64}}   # S⁺S⁻ or XY
         onsite_field::Vector{Float64}                  # local fields
         zz_list::Vector{Tuple{Int,Int,Float64}}       # SzSz couplings
+        positions::Matrix{Float64}                     # one column per site
     end
 
+    # Without positions, the sites form a chain at 0, 1, ..., L-1.
+    Model(L, nup, mode, states, idxmap, hopping_list, onsite_field, zz_list) =
+        Model(L, nup, mode, states, idxmap, hopping_list, onsite_field, zz_list,
+              _chain_positions(L))
+
+    _chain_positions(L) = reshape(collect(0.0:(L - 1)), 1, L)
+
     """
-        build_model(L; nup=nothing, hopping=[], onsite_field=zeros(L), zz=[], basis=true)
+        build_model(L; nup=nothing, hopping=[], onsite_field=zeros(L), zz=[], basis=true,
+                positions=0:L-1)
 
     Create a spin model with given parameters. If `nup` is provided,
     the basis is restricted to that Sᶻ sector.
@@ -23,11 +32,16 @@ module SpinModel
     With `basis=false` the many-body basis is not constructed, so `L` can be large.
     Such a model only works with the matrix-product-state methods that become
     available with `using ITensorMPS`.
+
+    `positions` holds the position of each site, which structure factors use. Give a vector
+    of numbers, or a vector of tuples or a matrix with one column per site in two or more
+    dimensions. By default, the sites form a chain with spacing 1.
     """
     function build_model(L::Int; 
                         nup::Union{Nothing,Int}=nothing, 
                         hopping=[], onsite_field=zeros(L), zz=[],
-                        basis::Bool=true)
+                        basis::Bool=true, positions=_chain_positions(L))
+        r = _position_matrix(positions, L)
         if !basis
             L >= 1 || throw(ArgumentError("L must be at least 1"))
             isnothing(nup) || 0 <= nup <= L ||
@@ -45,8 +59,38 @@ module SpinModel
         return Model(L, nup, mode, states, idxmap,
                     [(i,j,J) for (i,j,J) in hopping],
                     Vector{Float64}(onsite_field),
-                    [(i,j,Jz) for (i,j,Jz) in zz])
+                    [(i,j,Jz) for (i,j,Jz) in zz], r)
     end
+
+    _position_matrix(r::AbstractVector{<:Real}, L) = _position_matrix(reshape(r, 1, :), L)
+    function _position_matrix(r::AbstractVector, L)
+        allequal(length.(r)) ||
+            throw(ArgumentError("all positions must have the same number of components"))
+        return _position_matrix(reduce(hcat, [collect(ri) for ri in r]), L)
+    end
+    function _position_matrix(r::AbstractMatrix{<:Real}, L)
+        size(r, 2) == L || throw(ArgumentError("got $(size(r, 2)) positions for $L sites"))
+        return Matrix{Float64}(r)
+    end
+
+    # True if the sites are at 0, 1, ..., L-1, so that site numbers are distances.
+    is_chain(model) = model.positions == _chain_positions(model.L)
+
+    # Check the momenta and return them as numbers for one-dimensional positions, and as
+    # vectors otherwise.
+    function momentum_list(model::Model, q::AbstractVector)
+        d = size(model.positions, 1)
+        d == 1 && all(qi -> qi isa Real, q) && return Float64.(q)
+        all(qi -> !(qi isa Real) && length(qi) == d, q) || throw(ArgumentError(
+            "each momentum must have $d component$(d == 1 ? "" : "s"), like the positions " *
+            "of the sites; for a single momentum, pass a vector with one element"
+        ))
+        return d == 1 ? [Float64(only(qi)) for qi in q] : [collect(Float64, qi) for qi in q]
+    end
+
+    # exp(iq⋅r) for every site
+    phase_factors(model::Model, q::Real) = cis.(q .* vec(model.positions))
+    phase_factors(model::Model, q::AbstractVector) = cis.(model.positions' * q)
 
     # Exact methods need the many-body basis.
     function require_basis(model)
@@ -64,7 +108,8 @@ module SpinModel
         nup = model.nup + Δ
         0 <= nup <= model.L || return nothing
         return build_model(model.L; nup, hopping=model.hopping_list,
-                           onsite_field=model.onsite_field, zz=model.zz_list)
+                           onsite_field=model.onsite_field, zz=model.zz_list,
+                           positions=model.positions)
     end
 
     """
@@ -73,7 +118,7 @@ module SpinModel
     Time-dependent Hamiltonian `H(t) = H0 + f1(t) V1 + f2(t) V2 + ...`.
 
     `H0`, `V1`, `V2`, ... are models with the same `L` and `nup`, and each `f(t)` returns a
-    real number. Evolve a state with `time_evolve`.
+    real number. The positions of the sites are those of `H0`. Evolve a state with `time_evolve`.
 
     Calling a `DrivenModel` returns the `Model` at one instant: `groundstate(H(0.0))` is the
     ground state of `H` at `t = 0`.
@@ -100,6 +145,7 @@ module SpinModel
         zz_bonds::Vector{Tuple{Int,Int}}
         zz::Matrix{Float64}
         onsite_field::Matrix{Float64}
+        positions::Matrix{Float64}
     end
 
     function DrivenModel(H0::Model, drives::Pair...)
@@ -118,7 +164,7 @@ module SpinModel
         return DrivenModel(
             H0.L, H0.nup, H0.mode, H0.states, H0.idxmap, Any[f for (f, _) in drives],
             hopping_bonds, hopping, zz_bonds, zz,
-            reduce(hcat, [m.onsite_field for m in models]),
+            reduce(hcat, [m.onsite_field for m in models]), H0.positions,
         )
     end
 
@@ -157,7 +203,7 @@ module SpinModel
         return Model(H.L, H.nup, H.mode, H.states, H.idxmap,
                      bonds(H.hopping_bonds, H.hopping * weights),
                      H.onsite_field * weights,
-                     bonds(H.zz_bonds, H.zz * weights))
+                     bonds(H.zz_bonds, H.zz * weights), H.positions)
     end
 
     (H::DrivenModel)(t::Real) = weighted_model(H, drive_weights(H, t))
@@ -235,9 +281,12 @@ module SpinModel
     """
         momenta(model)
 
-    Return the lattice momenta `q = 2πn/L` for `n = 0, …, L-1`.
+    Return the lattice momenta `q = 2πn/L` of a chain for `n = 0, …, L-1`.
     """
     function momenta(model::Model)
+        is_chain(model) || throw(ArgumentError(
+            "momenta(model) is only defined for a chain; use momenta(lattice) for a Lattice"
+        ))
         return 2π .* (0:(model.L - 1)) ./ model.L
     end
 

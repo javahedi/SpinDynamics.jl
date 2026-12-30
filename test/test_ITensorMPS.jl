@@ -54,6 +54,17 @@ end
         model; method=:dmrg, init=neel_state(MPS, XXZChain(4)))
 end
 
+@testset "Structure factor of a ladder" begin
+    ladder(; kwargs...) = XXZModel(Ladder(5); Jxy=(1, 2), Jz=(1, 2), nup=4, kwargs...)
+    model = ladder(basis=false)
+    _, ψ = groundstate(model; method=:dmrg)
+    exact = ladder()
+    _, ψ_exact = groundstate(exact)
+    q = momenta(Ladder(5))
+    @test structure_factor(model, ψ, q) ≈ structure_factor(exact, ψ_exact, q) atol=1e-4
+    @test_throws ArgumentError structure_factor(model, ψ)
+end
+
 @testset "TDVP against Krylov" begin
     L = 8
     power_law(J) = long_range_hopping(L, (i, j) -> J / abs(i - j)^3)

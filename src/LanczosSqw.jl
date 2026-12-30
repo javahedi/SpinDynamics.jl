@@ -48,11 +48,12 @@ module LanczosSqw
     # ---------------------------------
     function lanczos_sqw(ψ0::AbstractVector{<:Number},
                         model::SpinModel.Model,
-                        q_list::AbstractVector{Float64},
+                        q_list::AbstractVector,
                         ω_range::AbstractVector{Float64};
                         lanc_m::Int=200, eta::Float64=0.05, 
                         broaden::Symbol=:lorentz, component::Symbol=:zz)
 
+        q_list = SpinModel.momentum_list(model, q_list)
         ψ0c = ComplexF64.(ψ0)
         tmp = zeros(ComplexF64, length(ψ0c))
         apply_H!(tmp, ψ0c, model)

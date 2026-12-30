@@ -1,6 +1,7 @@
 module PublicAPI
 
 using ..SpinModel
+using ..Lattices
 using ..Hamiltonian
 using ..Lanczos
 using ..TimeEvolution
@@ -149,7 +150,7 @@ time_evolve(H::SpinModel.DrivenModel, ψ0::AbstractVector, t::Real; kwargs...) =
 """
     structure_factor(model, ψ)
 
-Compute the static spin structure factor `S(q)`.
+Compute the static spin structure factor `S(q)` of a chain at the momenta `2πn/L`.
 
 Returns the same momentum-to-value mapping as the underlying
 `structure_factor_Sq` implementation.
@@ -159,6 +160,25 @@ function structure_factor(
     ψ::AbstractVector,
 )
     return Observables.structure_factor_Sq(ψ, model)
+end
+
+"""
+    structure_factor(model, ψ, q)
+
+Compute the static spin structure factor at the momenta `q`, for sites in any geometry:
+
+    S(q) = 1/L Σᵢⱼ exp(-iq⋅(rᵢ - rⱼ)) (⟨SᶻᵢSᶻⱼ⟩ - ⟨Sᶻᵢ⟩⟨Sᶻⱼ⟩)
+
+The result is a vector with one value per momentum. See
+[`dynamical_structure_factor`](@ref) for the form of `q`. The momenta do not have to fit
+on the cluster.
+"""
+function structure_factor(
+    model::SpinModel.Model,
+    ψ::AbstractVector,
+    q::AbstractVector,
+)
+    return Observables.structure_factor_Sq(ψ, model, q)
 end
 
 
@@ -174,11 +194,16 @@ an eigenstate such as the ground state. The result has one row per `q`.
 
 `component` selects the operator that creates the excitations `n` in
 
-    S(q, ω) = Σₙ |⟨n|O_q|ψ0⟩|² δ(ω - Eₙ + E₀),   O_q = L^(-1/2) Σ_r exp(iqr) O_r
+    S(q, ω) = Σₙ |⟨n|O_q|ψ0⟩|² δ(ω - Eₙ + E₀),   O_q = L^(-1/2) Σ_r exp(iq⋅r) O_r
 
 - `:zz`: `O = Sᶻ`, the longitudinal spectrum. It keeps the magnetization.
 - `:pm`: `O = S⁻`, the spectrum of `⟨S⁺S⁻⟩`. It lowers the magnetization by one.
 - `:mp`: `O = S⁺`, the spectrum of `⟨S⁻S⁺⟩`. It raises the magnetization by one.
+
+`q` is a vector of numbers for a chain. For a ladder or a two-dimensional lattice, it is a
+vector of momenta with one component per dimension, such as `[(0, 0), (π, π)]` or
+[`momenta(lattice)`](@ref momenta). The positions `r` of the sites come from the model; see
+[`XXZModel`](@ref) and [`build_model`](@ref).
 
 If the model has a fixed `nup`, the basis of the neighbouring sector is built
 automatically.
@@ -195,7 +220,7 @@ function dynamical_structure_factor(
     method::Symbol=:lanczos,
     kwargs...
 )
-    q_list = Float64.(q)
+    q_list = SpinModel.momentum_list(model, q)
     ω_range = Float64.(ω)
 
     if method === :lanczos
@@ -235,7 +260,7 @@ longer time evolution. The result has a statistical error, which decreases as
 `1/sqrt(samples)` and is largest for small systems at low temperature. At
 negative `ω` the system gives up energy.
 
-`component` is `:zz`, `:pm` or `:mp`, as in the method above. If the model has a fixed
+`q` and `component` have the same form as in the method above. If the model has a fixed
 `nup`, the average runs over that sector only.
 See [`thermal_average`](@ref) for `rng`, `kry_m` and `tol`.
 """
@@ -246,7 +271,7 @@ function dynamical_structure_factor(
     β::Real,
     kwargs...
 )
-    return Typicality.typicality_sqw(model, Float64(β), Float64.(q), Float64.(ω); kwargs...)
+    return Typicality.typicality_sqw(model, Float64(β), q, Float64.(ω); kwargs...)
 end
 
 end

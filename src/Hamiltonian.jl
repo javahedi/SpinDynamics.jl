@@ -307,14 +307,14 @@ module Hamiltonian
     function Sz_q_vector(
         model::SpinModel.Model,
         psi0::AbstractVector{T},
-        q::Float64,
+        q::Union{Real,AbstractVector{<:Real}},
     ) where T <: Number
 
         L = model.L
         N = length(psi0)
 
         normfact = inv(sqrt(L))
-        phases = exp.(im * q * (0:(L - 1)))
+        phases = SpinModel.phase_factors(model, q)
 
         phi = zeros(ComplexF64, N)
 
@@ -337,14 +337,14 @@ module Hamiltonian
     end
 
 
-    # S±_q|ψ⟩ = L^(-1/2) Σ_r exp(iqr) S±_r|ψ⟩. `raise` selects S⁺ or S⁻, and `target` is
+    # S±_q|ψ⟩ = L^(-1/2) Σ_r exp(iq⋅r) S±_r|ψ⟩. `raise` selects S⁺ or S⁻, and `target` is
     # the model whose basis holds the result.
     function _spin_flip_q_vector(
         target::SpinModel.Model, model::SpinModel.Model,
-        ψ::AbstractVector{<:Number}, q::Float64, raise::Bool,
+        ψ::AbstractVector{<:Number}, q::Union{Real,AbstractVector{<:Real}}, raise::Bool,
     )
         L = model.L
-        phases = exp.(im * q * (0:(L - 1))) ./ sqrt(L)
+        phases = SpinModel.phase_factors(model, q) ./ sqrt(L)
         ϕ = zeros(ComplexF64, length(target.states))
 
         Threads.@threads for idx in eachindex(ϕ)

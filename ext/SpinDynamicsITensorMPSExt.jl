@@ -195,10 +195,14 @@ function SpinDynamics.magnetization_per_site(ψ::MPS, model::Model)
     return Float64.(real.(expect(ψ, "Sz")))
 end
 
+function _spin_correlations(ψ::MPS, model::Model)
+    Sz = SpinDynamics.magnetization_per_site(ψ, model)
+    return Sz, real.(correlation_matrix(ψ, "Sz", "Sz"))
+end
+
 function SpinDynamics.connected_correlations(ψ::MPS, model::Model)
     L = model.L
-    Sz = SpinDynamics.magnetization_per_site(ψ, model)
-    SzSz = real.(correlation_matrix(ψ, "Sz", "Sz"))
+    Sz, SzSz = _spin_correlations(ψ, model)
     return [
         sum(SzSz[i, mod1(i + r, L)] - Sz[i] * Sz[mod1(i + r, L)] for i in 1:L) / L
         for r in 0:(L - 1)
@@ -224,7 +228,11 @@ function SpinDynamics.entanglement_entropy(
     return E.entropy_from_weights([abs2(S[k, k]) for k in 1:minimum(size(S))], α)
 end
 
+SpinDynamics.structure_factor(model::Model, ψ::MPS, q::AbstractVector) =
+    SpinDynamics.Observables._fourier(_spin_correlations(ψ, model)..., model, q)
+
 function SpinDynamics.structure_factor(model::Model, ψ::MPS)
+    SpinDynamics.Observables._require_chain(model)
     C = SpinDynamics.connected_correlations(ψ, model)
     L = model.L
     return Dict(
