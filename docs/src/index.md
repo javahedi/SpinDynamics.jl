@@ -14,6 +14,7 @@ It provides tools for constructing spin models, computing ground states, perform
 - Static structure factors
 - Dynamical structure factors using Lanczos
 - Dynamical structure factors using the Kernel Polynomial Method (KPM)
+- DMRG ground states and TDVP time evolution of long chains through ITensorMPS.jl
 
 ## Quick start
 
@@ -40,6 +41,7 @@ println("Ground-state energy: ", E0)
 Pages = [
     "time_evolution.md",
     "spectroscopy.md",
+    "mps.md",
     "api.md",
 ]
 Depth = 2
