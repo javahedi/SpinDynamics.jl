@@ -45,6 +45,18 @@ The convergence with `cluster_size` is not always steady. For a Néel state in a
 
 The initial fluctuations are sampled from discrete values by default. `sampling = :gaussian` gives the original cTWA; it was less accurate in the same test.
 
+## Example
+
+On the left, both methods follow the exact result for a short chain at early times and drift away later. On the right, DTWA evolves 144 spins on a square lattice with dipolar couplings. The script is [`example_semiclassics.jl`](https://github.com/javahedi/SpinDynamics.jl/blob/main/examples/example_semiclassics.jl).
+
+```@raw html
+<div style="text-align: center;">
+  <img src="../assets/semiclassics.png"
+       alt="DTWA and cluster TWA compared with exact evolution, and the total spin of a dipolar XY model on a square lattice"
+       style="width: 100%; max-width: 1200px;">
+</div>
+```
+
 ## How far to trust the results
 
 `error` only measures the statistical error, not the error of the approximation. The approximation is good at short times and gets worse later, especially in nearest-neighbour chains. To judge it, compare several values of `cluster_size`, or compare a small system with [`time_evolve`](@ref).

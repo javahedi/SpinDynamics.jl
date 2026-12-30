@@ -99,8 +99,11 @@ Runnable scripts are kept in [`examples/`](examples/):
 - [`example_lanczosSqw.jl`](examples/example_lanczosSqw.jl)
 - [`example_kpmSqw.jl`](examples/example_kpmSqw.jl)
 - [`example_time_evolution.jl`](examples/example_time_evolution.jl)
+- [`example_mps.jl`](examples/example_mps.jl): TDVP with ITensorMPS.jl
+- [`example_thermal.jl`](examples/example_thermal.jl): finite temperature
+- [`example_semiclassics.jl`](examples/example_semiclassics.jl): DTWA and cluster TWA
 
-The plotting dependencies used by these scripts are isolated in `examples/Project.toml`.
+The plotting dependencies used by these scripts are isolated in `examples/Project.toml`. See [`examples/README.md`](examples/README.md) for how to run them.
 
 ## Public API
 

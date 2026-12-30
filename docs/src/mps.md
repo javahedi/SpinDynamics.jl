@@ -47,6 +47,18 @@ The initial-state functions return a matrix product state when `MPS` is their fi
 
 For models with bonds beyond nearest neighbours, including periodic chains, the basis of the state is enlarged before each step (`krylov_expand = true`). This is slower, but plain two-site TDVP can be inaccurate for such models.
 
+## Example
+
+A domain wall melts in a 40-site chain, which is far beyond exact methods. For 12 sites, TDVP agrees with the exact result. The script is [`example_mps.jl`](https://github.com/javahedi/SpinDynamics.jl/blob/main/examples/example_mps.jl).
+
+```@raw html
+<div style="text-align: center;">
+  <img src="../assets/mps_domain_wall_L40.png"
+       alt="Domain wall melting in a 40-site chain, and TDVP compared with exact evolution for 12 sites"
+       style="width: 100%; max-width: 1200px;">
+</div>
+```
+
 ## Observables
 
 ```julia
