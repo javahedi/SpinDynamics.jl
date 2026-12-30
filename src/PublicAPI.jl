@@ -7,6 +7,7 @@ using ..TimeEvolution
 using ..Observables
 using ..LanczosSqw
 using ..KPM_Sqw
+using ..Typicality
 
 export groundstate,
        time_evolve,
@@ -182,6 +183,32 @@ function dynamical_structure_factor(
     throw(ArgumentError(
         "unsupported dynamical structure-factor method: $method"
     ))
+end
+
+
+
+"""
+    dynamical_structure_factor(model, q, ω; β, eta=0.1, samples=1, kwargs...)
+
+Compute the spin structure factor `S(q, ω)` in thermal equilibrium at inverse
+temperature `β`, using quantum typicality.
+
+Peaks are broadened by a Gaussian of standard deviation `eta`; a smaller `eta` needs a
+longer time evolution. The result has a statistical error, which decreases as
+`1/sqrt(samples)` and is largest for small systems at low temperature. At
+negative `ω` the system gives up energy.
+
+If the model has a fixed `nup`, the average runs over that sector only.
+See [`thermal_average`](@ref) for `rng`, `kry_m` and `tol`.
+"""
+function dynamical_structure_factor(
+    model::SpinModel.Model,
+    q::AbstractVector,
+    ω::AbstractVector;
+    β::Real,
+    kwargs...
+)
+    return Typicality.typicality_sqw(model, Float64(β), Float64.(q), Float64.(ω); kwargs...)
 end
 
 end

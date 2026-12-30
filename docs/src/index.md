@@ -15,6 +15,7 @@ It provides tools for constructing spin models, computing ground states, perform
 - Dynamical structure factors using Lanczos
 - Dynamical structure factors using the Kernel Polynomial Method (KPM)
 - DMRG ground states and TDVP time evolution of long chains through ITensorMPS.jl
+- Thermal averages, correlation functions and `S(q, ω)` at finite temperature
 
 ## Quick start
 
@@ -42,6 +43,7 @@ Pages = [
     "time_evolution.md",
     "spectroscopy.md",
     "mps.md",
+    "thermal.md",
     "api.md",
 ]
 Depth = 2

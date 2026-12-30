@@ -63,6 +63,11 @@ module SpinDynamics
        Sqω
 
 
+    include("Typicality.jl")
+    using .Typicality
+    export thermal_state, thermal_average, thermal_correlation
+
+
     include("PublicAPI.jl")
     using .PublicAPI
     export groundstate,

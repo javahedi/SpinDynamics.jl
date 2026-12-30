@@ -40,13 +40,16 @@ module Krylov
     end
 
 
-    # Evolve `ψ` in place by `t`, splitting `t` into as many substeps as the
-    # Krylov dimension `m` needs to keep the estimated error below `tol`.
-    # `V` holds at least `m` work vectors and `w` is one more.
+    # Replace `ψ` by exp(-iHt) ψ, or by exp(-Ht) ψ if `imaginary`, splitting `t`
+    # into as many substeps as the Krylov dimension `m` needs to keep the estimated
+    # error below `tol`. `V` holds at least `m` work vectors and `w` is one more.
+    #
+    # In imaginary time ψ is kept at unit norm. The logarithm of the norm it would
+    # have had is returned, because the norm itself can overflow.
     function _krylov_evolve!(
         ψ::Vector{ComplexF64}, t::Float64, applyH!, model::SpinModel.Model,
         V::Vector{Vector{ComplexF64}}, w::Vector{ComplexF64};
-        m::Int, tol::Float64, max_steps::Int,
+        m::Int, tol::Float64, max_steps::Int, imaginary::Bool=false,
     )
         m >= 1 || throw(ArgumentError("kry_m must be at least 1"))
         tol > 0 || throw(ArgumentError("tol must be positive"))
@@ -56,6 +59,8 @@ module Krylov
         α = zeros(Float64, m)
         β = zeros(Float64, m)
         remaining = abs(t)
+        lognorm = imaginary ? log(norm(ψ)) : 0.0
+        imaginary && (ψ ./= norm(ψ))
         steps = 0
 
         while remaining > 0
@@ -93,7 +98,17 @@ module Krylov
 
             D, Q = eigen(SymTridiagonal(α[1:m_eff], β[1:m_eff-1]))
             weights = Q[1, :]
-            coefficients(τ) = Q * (cis.(-sign(t) * τ .* D) .* weights)
+            # Imaginary time: measure energies from the end that dominates, so that
+            # no exponential exceeds one.
+            Eref = t > 0 ? D[1] : D[end]
+            function coefficients(τ)
+                imaginary || return Q * (cis.(-sign(t) * τ .* D) .* weights)
+                return Q * (exp.(-sign(t) * τ .* (D .- Eref)) .* weights)
+            end
+            function leakage(τ)
+                y = coefficients(τ)
+                return β[m_eff] * abs(y[end]) / (imaginary ? norm(y) : 1.0)
+            end
 
             τ = remaining
             if !exact
@@ -104,7 +119,7 @@ module Krylov
                     τ = min(τ, m_eff / radius)
                 end
                 # Leakage out of the Krylov space, as an error per unit time.
-                while β[m_eff] * abs(coefficients(τ)[end]) > tol / abs(t)
+                while leakage(τ) > tol / abs(t)
                     τ /= 2
                     τ > abs(t) / (2.0 * max_steps) || throw(ArgumentError(
                         "Krylov evolution needs more than $max_steps substeps; " *
@@ -118,11 +133,16 @@ module Krylov
             for k in 1:m_eff
                 @. ψ += norm0 * y[k] * V[k]
             end
+            if imaginary
+                norm1 = norm(ψ)
+                lognorm += log(norm1) - sign(t) * τ * Eref
+                ψ ./= norm1
+            end
 
             remaining = τ == remaining ? 0.0 : remaining - τ
         end
 
-        return ψ
+        return lognorm
     end
 
 
