@@ -1,168 +1,124 @@
 module KPM
 
-    """
-    KPM gives (site-resolved)
-    S_AB (ω) = ⟨ψ0|A^†_i δ(ω−(H-E0))B|ψ0⟩ ---> kpm_dynamical_correlation
-    spin spectral function:
-     S_ij (ω) = C_ij(ω) = ∫dt e^{iωt} ⟨S_i^α(0) S_j^α(t)⟩, --> kpm_correlation_matrix
-     autocorrelation of the spin at site i 
-     i.e. A=B=S_z
-     C_ii(ω) = ∫dt e^{iωt} ⟨S_i^z(0) S_i^z(t)⟩ ---> kpm_dynamical_correlation with A=B=S_z
-
-    To get the dynamical structure factor  S(q,ω)
-    we  must do the Fourier transform over sites to get momentum dependent
-    :: Shows collective modes and dispersion.
-    S(q,ω) =1/N ∑_{ij} ​e^{-iq⋅(ri-rj)} C_ij (ω) ---> kpm_structure_factor_Sq
-
-
-    """
+    # Site-resolved dynamical correlations with the kernel polynomial method (KPM):
+    #
+    #   S_AB(ω) = ⟨ψ|A† δ(ω - (H - E₀)) B|ψ⟩          kpm_dynamical_correlation
+    #   C_ij(ω) = S_AB(ω) for A on site i, B on site j   kpm_correlation_matrix
+    #   S(q,ω)  = 1/N Σ_ij exp(-iq(r_i - r_j)) C_ij(ω)   Sqω
+    #
+    # `dynamical_structure_factor(...; method=:kpm)` gives S(q,ω) directly and is faster.
 
     using LinearAlgebra
-    using SpecialFunctions: besselj
-    using ...SpinModel#: Model
-    using ...Basis#: SpinParams, build_sector_basis
-    using ...Hamiltonian#: apply_H_sector!, apply_H_full!
-    using ...Observables#: magnetization_per_site_sector, structure_factor_Sq_sector,
-                        # magnetization_per_site, structure_factor_Sq
-    using ..Chebyshev #: apply_rescaled_H!, estimate_energy_bounds  # Reuse existing functionality
-    using ...InitialStates#: domain_wall_state_sector, domain_wall_state_full
-    
+    using ...SpinModel
+    using ...Hamiltonian
+    using ...Lanczos
+
     export kpm_dynamical_correlation,
        run_kpm_dynamical,
        kpm_correlation_matrix,
        Sqω
 
 
-    # -------------------------------------------------------------------
-    # KPM for T=0 Dynamical Correlation Functions
-    # -------------------------------------------------------------------
-
-  
     """
-        get_rescaling_params(N::Int, apply_H!, model::SpinModel.Model; lanc_m=80)
-    Estimate the rescaling parameters a,b to map H to Ḣ = (H - b)/a in [-1,1].
-    Uses Lanczos to estimate the extremal eigenvalues of H.
+        get_rescaling_params(apply_H!, model::SpinModel.Model; lanc_m=80)
+
+    Estimate the parameters `a`, `b` that map the spectrum of H into [-1, 1] through
+    `(H - b) / a`, with a small margin. The extremal eigenvalues are estimated with Lanczos.
     """
     function get_rescaling_params(apply_H!, model::SpinModel.Model; lanc_m::Int=80)
         E_min, E_max = estimate_energy_bounds(apply_H!, model; lanc_m=lanc_m)
-        a = (E_max - E_min) / 2 * 0.9
+        a = (E_max - E_min) / (2 * 0.99)
         b = (E_max + E_min) / 2
-        return a, b
+        # A spectrum of zero width still needs a finite scale.
+        return iszero(a) ? 1.0 : a, b
     end
 
 
+    # Energy ⟨ψ|H|ψ⟩ / ⟨ψ|ψ⟩, from which ω is measured
+    function _energy(ψ, applyH!, model)
+        Hψ = similar(ψ)
+        applyH!(Hψ, ψ, model)
+        return real(dot(ψ, Hψ)) / real(dot(ψ, ψ))
+    end
+
+    # Spectral function on ω_range from the bare moments
+    function _reconstruct(moments, ω_range, a, b, E0)
+        damped = moments .* get_jackson_kernel(length(moments))
+        return [evaluate_chebyshev_series(damped, (ω + E0 - b) / a, a) for ω in ω_range]
+    end
+
 
     """
-        kpm_dynamical_correlation(ψ::AbstractVector{T}, operator_A, operator_B, 
-                                ω_range, model::SpinModel.Model; 
-                                n=300, ϵ=0.1)
+        kpm_dynamical_correlation(ψ, operator_A, operator_B, ω_range, applyH!, model;
+                                  n=300, a=nothing, b=nothing)
 
-    Calculates the T=0 dynamical correlation function S(ω) = ⟨ψ| A† δ(ω - (H-E₀)) B |ψ⟩ 
-    using KPM.
+    Compute the dynamical correlation function
+    `S(ω) = ⟨ψ|A† δ(ω - (H - E₀)) B|ψ⟩` with the kernel polynomial method.
 
     Arguments:
-    - ψ: ground state vector
-    - operator_A, operator_B: functions that apply operators A and B to a state vector
-    - ω_range: array of frequencies to evaluate
-    - model: SpinModel.Model instance defining the Hamiltonian
-    - n: number of Chebyshev moments to compute
-    - ϵ: small broadening parameter
+    - `ψ`: normalized eigenstate, usually the ground state; `E₀` is its energy
+    - `operator_A`, `operator_B`: functions `(ψ, model) -> Aψ`, such as those returned by
+      `create_spin_operator`
+    - `ω_range`: excitation energies at which to evaluate `S`
+    - `applyH!`: function `applyH!(out, ψ, model)`
+    - `n`: number of Chebyshev moments; the energy resolution is about `π a / n`
+    - `a`, `b`: rescaling parameters, estimated if not given
 
-    Returns:
-    - S_ω
+    `S(ω)` is real and non-negative if `A` and `B` are the same operator. For different
+    operators it can be negative, and it can be complex: the result is a complex vector if
+    `ψ` or the operators are complex.
     """
-    function kpm_dynamical_correlation(ψ::AbstractVector{T}, operator_A, operator_B,
-                                    ω_range::AbstractVector{Float64}, 
+    function kpm_dynamical_correlation(ψ::AbstractVector{<:Number}, operator_A, operator_B,
+                                    ω_range::AbstractVector{<:Real},
                                     applyH!, model::SpinModel.Model;
-                                    n::Int=300, ϵ::Float64=0.1,
-                                    a::Union{Nothing,Float64}=nothing,
-                                    b::Union{Nothing,Float64}=nothing) where T<:Number
-
-        # 1. If a,b not provided, compute them
+                                    n::Int=300,
+                                    a::Union{Nothing,Real}=nothing,
+                                    b::Union{Nothing,Real}=nothing)
         if a === nothing || b === nothing
-            a, b = get_rescaling_params(applyH!, model; lanc_m=n)
+            a, b = get_rescaling_params(applyH!, model)
         end
-
-        # 2. Apply operator B to the ground state: |ϕ⟩ = B |ψ⟩
-        ϕ = operator_B(ψ, model)
-        
-        # 3. Apply operator A to the ground state: |χ⟩ = A |ψ⟩
+        E0 = _energy(ψ, applyH!, model)
         χ = operator_A(ψ, model)
-        
-        # 4. Get the Jackson kernel coefficients
-        jackson_kernel = get_jackson_kernel(n)
-        
-        # 5. Compute Chebyshev moments μ_n = ⟨χ| T_n(Ḣ) |ϕ⟩
-        μ_n = compute_cross_chebyshev_moments(χ, ϕ, n, a, b, applyH!, model)
-        
-        # 6. Apply the kernel to the moments
-        μ_n .*= jackson_kernel
-
-        # 7. Reconstruct the spectral function S(ω) on the requested ω_range
-        S_ω = zeros(Float64, length(ω_range))
-        
-        for (i, ω) in enumerate(ω_range)
-            # Rescale energy
-            x = (ω - b) / a
-            
-            # Evaluate the Chebyshev series
-            S_ω[i] = evaluate_chebyshev_series(μ_n, x, a)
-        end
-
-
-        return S_ω = max.(S_ω, 0.0)  # Ensure non-negativity
+        ϕ = operator_B(ψ, model)
+        moments = compute_cross_chebyshev_moments([χ], ϕ, n, a, b, applyH!, model)
+        return _reconstruct(moments[1, :], ω_range, a, b, E0)
     end
 
-    """
-        compute_cross_chebyshev_moments(χ, ϕ, n, a, b, applyH!, model::SpinModel.Model)
 
-    Computes the cross moments μ_n = ⟨χ| T_n(Ḣ) |ϕ⟩ for the Chebyshev expansion.
     """
-    function compute_cross_chebyshev_moments(χ::AbstractVector{T}, ϕ::AbstractVector{T}, 
-                                        n::Int, a::Float64, b::Float64, applyH!,
-                                         model::SpinModel.Model) where T<:Number
+        compute_cross_chebyshev_moments(χs, ϕ, n, a, b, applyH!, model)
 
-        moments = zeros(Float64, n)
-        N = length(ϕ)
-        
-        # Initialize states for recurrence
+    Compute the moments `μ[i, k+1] = ⟨χs[i]|T_k(Ḣ)|ϕ⟩` for `k = 0, …, n-1`, where
+    `Ḣ = (H - b) / a`. All vectors `χs` share one Chebyshev recursion.
+    """
+    function compute_cross_chebyshev_moments(χs, ϕ::AbstractVector, n::Int, a::Real,
+                                        b::Real, applyH!, model::SpinModel.Model)
+        n >= 2 || throw(ArgumentError("at least two Chebyshev moments are needed"))
+        a, b = Float64(a), Float64(b)
+        T = promote_type(eltype(ϕ), eltype(first(χs)))
+        moments = zeros(T, length(χs), n)
+        measure!(k, v) = for (i, χ) in enumerate(χs)
+            moments[i, k] = dot(χ, v)
+        end
+
         ϕ_prev = copy(ϕ)
-        norm_ϕ = norm(ϕ)
-        ϕ_prev ./= norm_ϕ
-        
-        # Workspace vectors
         ϕ_curr = similar(ϕ)
         ϕ_next = similar(ϕ)
-        temp = similar(ϕ)
-        
-        # Apply rescaled H to get ϕ_curr = T₁(Ḣ)ϕ
         apply_rescaled_H!(ϕ_curr, ϕ_prev, applyH!, model, a, b)
-        
-        # Calculate moments
-        #moments[1] = dot(χ, ϕ_prev) * norm_ϕ  # μ₀ = ⟨χ|T₀(Ḣ)|ϕ⟩
-        #moments[2] = dot(χ, ϕ_curr) * norm_ϕ  # μ₁ = ⟨χ|T₁(Ḣ)|ϕ⟩
+        measure!(1, ϕ_prev)
+        measure!(2, ϕ_curr)
 
-        moments[1] = dot(conj(χ), ϕ_prev) * norm_ϕ  # μ₀ = ⟨χ|T₀(Ḣ)|ϕ⟩
-        moments[2] = dot(conj(χ), ϕ_curr) * norm_ϕ  # μ₁ = ⟨χ|T₁(Ḣ)|ϕ⟩
-
-
-        
-        for k in 2:n-1
-            # Chebyshev recurrence: ϕ_next = 2 * Ḣ * ϕ_curr - ϕ_prev
-            apply_rescaled_H!(temp, ϕ_curr, applyH!, model, a, b)
-            @. ϕ_next = 2 * temp - ϕ_prev
-            
-            # Calculate moment μ_k = ⟨χ| T_k(Ḣ) |ϕ⟩
-            #moments[k+1] = real(dot(χ, ϕ_next)) * norm_ϕ
-            moments[k+1] = real(dot(conj(χ), ϕ_next)) * norm_ϕ
-
-            
-            # Cycle the states
-            ϕ_prev, ϕ_curr = ϕ_curr, ϕ_next
+        for k in 3:n
+            # T_{k}(x) = 2x T_{k-1}(x) - T_{k-2}(x)
+            apply_rescaled_H!(ϕ_next, ϕ_curr, applyH!, model, a, b)
+            @. ϕ_next = 2 * ϕ_next - ϕ_prev
+            measure!(k, ϕ_next)
+            ϕ_prev, ϕ_curr, ϕ_next = ϕ_curr, ϕ_next, ϕ_prev
         end
-        
+
         return moments
     end
+
 
     """
         get_jackson_kernel(n)
@@ -181,90 +137,82 @@ module KPM
     """
         evaluate_chebyshev_series(μ_n, x, a)
 
-    Evaluates the KPM series sum at a given point x.
+    Evaluate the KPM series `(μ₀ + 2 Σ_k μ_k T_k(x)) / (π a sqrt(1 - x²))`, a density in
+    physical energy units, at the rescaled energy `x`. It is zero for `|x| ≥ 1`.
     """
-    function evaluate_chebyshev_series(μ_n::AbstractVector{Float64}, x::Float64, a::Float64)
-        n = length(μ_n)
-        
-        # Handle edge cases
-        if abs(x) >= 1.0
-            return 0.0  # Outside the Chebyshev domain
+    function evaluate_chebyshev_series(μ_n::AbstractVector{<:Number}, x::Real, a::Real)
+        abs(x) >= 1 && return zero(eltype(μ_n)) / 1.0
+
+        total = μ_n[1] / 1.0
+        T_prev, T_curr = 1.0, Float64(x)
+        for k in 2:length(μ_n)
+            total += 2 * μ_n[k] * T_curr
+            T_prev, T_curr = T_curr, 2 * x * T_curr - T_prev
         end
-        
-        total = μ_n[1] * 1.0  # n=0 term: T₀(x) = 1
-        
-        if n > 1
-            total += μ_n[2] * x  # n=1 term: T₁(x) = x
-        end
-        
-        # Use recurrence for higher orders
-        T_prev = 1.0
-        T_curr = x
-        for k in 2:n-1
-            T_next = 2 * x * T_curr - T_prev  # T_{k+1}(x)
-            total += μ_n[k+1] * T_next
-            T_prev, T_curr = T_curr, T_next
-        end
-        
-        # Include the KPM density factor
-        return total / (π * sqrt(1 - x^2)) * (2/a)
+        return total / (π * a * sqrt(1 - x^2))
     end
 
 
+    """
+        kpm_correlation_matrix(ψ, ω_range, applyH!, model;
+                               n=300, opA_type_a=:z, opB_type_b=:z)
 
-
-    function kpm_correlation_matrix(ψ::AbstractVector, ω_range::AbstractVector{Float64},
-                                    applyH!, model::SpinModel.Model; n::Int=300, ϵ::Float64=0.1,
+    Compute `C[i, j, k] = ⟨ψ|A_i† δ(ω_k - (H - E₀)) B_j|ψ⟩` for all pairs of sites, where `A`
+    and `B` are spin operators of the given types (see [`create_spin_operator`](@ref)).
+    See [`kpm_dynamical_correlation`](@ref) for the other arguments.
+    """
+    function kpm_correlation_matrix(ψ::AbstractVector{<:Number},
+                                    ω_range::AbstractVector{<:Real},
+                                    applyH!, model::SpinModel.Model; n::Int=300,
                                     opA_type_a::Symbol=:z, opB_type_b::Symbol=:z)
-
-        N = model.L
-        C = zeros(Float64, N, N, length(ω_range))
-
-        # compute rescaling params ONCE
+        L = model.L
         a, b = get_rescaling_params(applyH!, model)
+        E0 = _energy(ψ, applyH!, model)
+        χs = [create_spin_operator(i, opA_type_a)(ψ, model) for i in 1:L]
+        ϕs = [create_spin_operator(j, opB_type_b)(ψ, model) for j in 1:L]
 
-        for i in 1:N, j in 1:N
-            opA = create_spin_operator(i, opA_type_a)
-            opB = create_spin_operator(j, opB_type_b)
-            S_ω = kpm_dynamical_correlation(ψ, opA, opB, ω_range, applyH!, model;
-                                            n=n, ϵ=ϵ, a=a, b=b)
-                                           
-            C[i, j, :] .= abs.(S_ω)
-            
-
+        C = zeros(promote_type(eltype(χs[1]), eltype(ϕs[1])), L, L, length(ω_range))
+        for j in 1:L
+            moments = compute_cross_chebyshev_moments(χs, ϕs[j], n, a, b, applyH!, model)
+            for i in 1:L
+                C[i, j, :] .= _reconstruct(moments[i, :], ω_range, a, b, E0)
+            end
         end
         return C
     end
 
 
+    """
+        Sqω(C, q, positions)
 
-    function Sqω(C::Array{Float64,3}, q::Float64, positions::Vector{Float64})
+    Fourier transform the correlation matrix from [`kpm_correlation_matrix`](@ref) to
+    `S(q, ω) = 1/N Σ_ij exp(-iq(r_i - r_j)) C_ij(ω)`.
+    """
+    function Sqω(C::AbstractArray{<:Number,3}, q::Real, positions::AbstractVector{<:Real})
         N = length(positions)
-        ω_len = size(C, 3)
-        S = zeros(Float64, ω_len)
-        for i in 1:N, j in 1:N
-            phase = exp(-im * q * (positions[i] - positions[j]))
-            S .+= (1/N) .* real(phase .* C[i,j,:])
+        S = zeros(Float64, size(C, 3))
+        for j in 1:N, i in 1:N
+            phase = cis(-q * (positions[i] - positions[j]))
+            @views S .+= real.(phase .* C[i, j, :]) ./ N
         end
         return S
     end
 
 
+    """
+        run_kpm_dynamical(model, ω_range; ψ=nothing, n=300, opA_type_a=:z, opB_type_b=:z)
 
-
-    # High-level wrapper functions
-    function run_kpm_dynamical(model::SpinModel.Model, ω_range;
-                                    opA_type_a::Symbol=:z, 
+    Compute the site-resolved correlation matrix of the ground state, or of the eigenstate
+    `ψ` if it is given. See [`kpm_correlation_matrix`](@ref).
+    """
+    function run_kpm_dynamical(model::SpinModel.Model, ω_range::AbstractVector{<:Real};
+                                    ψ::Union{Nothing,AbstractVector{<:Number}}=nothing,
+                                    opA_type_a::Symbol=:z,
                                     opB_type_b::Symbol=:z,
-                                    n::Int=300, ϵ::Float64=0.1)
-
-    
-        
-        ψ0 = domain_wall_state(model)
-        ψ0 = ComplexF64.(ψ0)
-        ψ0 ./= norm(ψ0)
-
-        return kpm_correlation_matrix(ψ0, ω_range, apply_H_sector!, model; n=n, ϵ=ϵ,
+                                    n::Int=300)
+        SpinModel.require_basis(model)
+        state = ψ === nothing ? last(lanczos_groundstate(apply_H!, model)) : ψ
+        return kpm_correlation_matrix(state, ω_range, apply_H!, model; n=n,
                                     opA_type_a=opA_type_a, opB_type_b=opB_type_b)
     end
 
