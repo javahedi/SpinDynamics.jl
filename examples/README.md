@@ -1,0 +1,22 @@
+# Examples
+
+Set up the environment once, from the repository root:
+
+```bash
+julia --project=examples -e 'using Pkg; Pkg.develop(path="."); Pkg.instantiate()'
+```
+
+Then run a script. Each one saves its figure in this folder:
+
+```bash
+julia --project=examples --threads=auto examples/example_thermal.jl
+```
+
+| Script | Shows |
+| --- | --- |
+| `example_lanczosSqw.jl` | `S(q, ω)` with Lanczos |
+| `example_kpmSqw.jl` | `S(q, ω)` with KPM |
+| `example_time_evolution.jl` | Krylov and Chebyshev against exact evolution |
+| `example_mps.jl` | domain wall in a 40-site chain with TDVP (ITensorMPS) |
+| `example_thermal.jl` | energy and `S(q, ω)` at finite temperature |
+| `example_semiclassics.jl` | DTWA and cluster TWA, and a 12 × 12 lattice |

@@ -1,8 +1,14 @@
 [deps]
+ITensorMPS = "0d1a4710-d33b-49a5-8f18-73bdf49b47e2"
 LaTeXStrings = "b964fa9f-0449-5b57-a5c2-d3ea65f4040f"
 Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
+SpinDynamics = "bb1a7079-d21b-44b1-9579-2045e0d16936"
+
+[sources]
+SpinDynamics = {path = ".."}
 
 [compat]
+ITensorMPS = "0.4"
 LaTeXStrings = "1"
 Plots = "1"
 julia = "1.10"

@@ -53,6 +53,18 @@ S = dynamical_structure_factor(
 
 At finite temperature there is also weight at negative `ω`, where the system gives up energy.
 
+## Example
+
+The energy from typicality agrees with exact diagonalization. In the structure factor of a 12-site Heisenberg chain, the hot system has almost as much weight at negative as at positive `ω`. Cooling moves the weight to positive `ω` and concentrates it near `q = π`. The script is [`example_thermal.jl`](https://github.com/javahedi/SpinDynamics.jl/blob/main/examples/example_thermal.jl).
+
+```@raw html
+<div style="text-align: center;">
+  <img src="../assets/thermal_L12.png"
+       alt="Thermal energy compared with exact diagonalization, and the dynamical structure factor at high and low temperature"
+       style="width: 100%; max-width: 1500px;">
+</div>
+```
+
 ## Reference
 
 ```@docs
