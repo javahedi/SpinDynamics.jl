@@ -51,26 +51,29 @@ module LanczosSqw
                         q_list::AbstractVector{Float64},
                         ω_range::AbstractVector{Float64};
                         lanc_m::Int=200, eta::Float64=0.05, 
-                        broaden::Symbol=:lorentz)
+                        broaden::Symbol=:lorentz, component::Symbol=:zz)
 
         ψ0c = ComplexF64.(ψ0)
         tmp = zeros(ComplexF64, length(ψ0c))
         apply_H!(tmp, ψ0c, model)
-        E0 = real(dot(conj(ψ0c), tmp))
+        E0 = real(dot(ψ0c, tmp))
 
         Qn = length(q_list)
         W = length(ω_range)
         Smat = zeros(Float64, Qn, W)
 
+        excite, target = Hamiltonian.excitation_operator(model, component)
+        target === nothing && return Smat
+
         @threads for iq in 1:Qn
             q = q_list[iq]
-            phi = Sz_q_vector(model, ψ0c, q)
+            phi = excite(ψ0c, q)
             if norm(phi) == 0
                 Smat[iq, :] .= 0.0
                 continue
             end
 
-            α, β, norm_phi = lanczos_tridiag(apply_H!, model, phi; lanc_m=lanc_m)
+            α, β, norm_phi = lanczos_tridiag(apply_H!, target, phi; lanc_m=lanc_m)
             S = spectral_from_tridiagonal(α, β, norm_phi, E0, ω_range; 
                                         eta=eta, broaden=broaden)
             Smat[iq, :] .= S

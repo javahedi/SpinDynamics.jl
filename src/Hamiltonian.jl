@@ -337,5 +337,42 @@ module Hamiltonian
     end
 
 
+    # S±_q|ψ⟩ = L^(-1/2) Σ_r exp(iqr) S±_r|ψ⟩. `raise` selects S⁺ or S⁻, and `target` is
+    # the model whose basis holds the result.
+    function _spin_flip_q_vector(
+        target::SpinModel.Model, model::SpinModel.Model,
+        ψ::AbstractVector{<:Number}, q::Float64, raise::Bool,
+    )
+        L = model.L
+        phases = exp.(im * q * (0:(L - 1))) ./ sqrt(L)
+        ϕ = zeros(ComplexF64, length(target.states))
+
+        Threads.@threads for idx in eachindex(ϕ)
+            state = target.states[idx]
+            value = zero(ComplexF64)
+            for r in 0:(L - 1)
+                # Site r has just been flipped, so the source state has the other spin.
+                (bit_at(state, r) == 1) == raise || continue
+                source = state ⊻ (UInt64(1) << r)
+                j = model.mode === :full ? Int(source) + 1 : model.idxmap[source]
+                value += phases[r + 1] * ψ[j]
+            end
+            ϕ[idx] = value
+        end
+        return ϕ
+    end
+
+    # Return the function (ψ, q) -> S_q|ψ⟩ that creates the excitations seen in one
+    # component of S(q, ω), and the model that they evolve with. The model is `nothing`
+    # if the operator annihilates every state.
+    function excitation_operator(model::SpinModel.Model, component::Symbol)
+        component === :zz && return (ψ, q) -> Sz_q_vector(model, ψ, q), model
+        component in (:pm, :mp) || throw(ArgumentError(
+            "unsupported component: $component; expected :zz, :pm or :mp"
+        ))
+        raise = component === :mp       # ⟨S⁻S⁺⟩ acts with S⁺ first
+        target = SpinModel.shifted_sector(model, raise ? 1 : -1)
+        return (ψ, q) -> _spin_flip_q_vector(target, model, ψ, q, raise), target
+    end
 
 end # module

@@ -24,7 +24,8 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 - Krylov and Chebyshev real-time evolution
 - Time-dependent Hamiltonians: ramps, and Floquet drives with quasienergies
 - Static spin structure factors
-- Dynamical structure factors `S(q, ω)` using Lanczos or KPM
+- Dynamical structure factors `S(q, ω)` using Lanczos or KPM, longitudinal (`SᶻSᶻ`) and transverse (`S⁺S⁻`, `S⁻S⁺`)
+- Entanglement entropy (von Neumann and Rényi) of any set of sites
 - Common initial states and local observables
 - Optional DMRG and TDVP for long chains through [ITensorMPS.jl](https://github.com/ITensor/ITensorMPS.jl)
 - Thermal averages, correlation functions and `S(q, ω)` at finite temperature (quantum typicality)
@@ -107,6 +108,8 @@ Runnable scripts are kept in [`examples/`](examples/):
 - [`example_lanczosSqw.jl`](examples/example_lanczosSqw.jl)
 - [`example_kpmSqw.jl`](examples/example_kpmSqw.jl)
 - [`example_time_evolution.jl`](examples/example_time_evolution.jl)
+- [`example_transverseSqw.jl`](examples/example_transverseSqw.jl): `S⁺S⁻` and `S⁻S⁺` spectra
+- [`example_entanglement.jl`](examples/example_entanglement.jl): entanglement entropy
 - [`example_ramp.jl`](examples/example_ramp.jl): ramp through a phase transition
 - [`example_floquet.jl`](examples/example_floquet.jl): heating and quasienergies under periodic driving
 - [`example_mps.jl`](examples/example_mps.jl): TDVP with ITensorMPS.jl
@@ -127,6 +130,7 @@ The plotting dependencies used by these scripts are isolated in `examples/Projec
 | Periodic driving | `stroboscopic`, `floquet_spectrum`, `floquet_operator` |
 | Static structure factor | `structure_factor` |
 | Dynamical structure factor | `dynamical_structure_factor` |
+| Entanglement entropy | `entanglement_entropy` |
 | Thermal averages | `thermal_average` |
 | Thermal correlation functions | `thermal_correlation` |
 | Semiclassical dynamics | `dtwa`, `ctwa` |

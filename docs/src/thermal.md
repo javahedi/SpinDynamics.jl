@@ -51,6 +51,8 @@ S = dynamical_structure_factor(
 )
 ```
 
+Add `component = :pm` or `:mp` for the [transverse spectra](spectroscopy.md).
+
 At finite temperature there is also weight at negative `ω`, where the system gives up energy.
 
 ## Example
