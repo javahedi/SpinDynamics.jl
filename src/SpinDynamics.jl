@@ -11,6 +11,10 @@ module SpinDynamics
     using .SpinModel
     export Model, DrivenModel, build_model, nn_hopping, long_range_hopping, XXZChain, momenta
 
+    include("Lattices.jl")
+    using .Lattices
+    export Lattice, Ladder, SquareLattice, TriangularLattice, HoneycombLattice, XXZModel
+
     include("Hamiltonian.jl")
     using .Hamiltonian
     export apply_H!, apply_rescaled_H!, 

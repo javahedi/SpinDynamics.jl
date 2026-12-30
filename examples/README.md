@@ -18,6 +18,7 @@ julia --project=examples --threads=auto examples/example_thermal.jl
 | `example_kpmSqw.jl` | `S(q, ω)` with KPM |
 | `example_time_evolution.jl` | Krylov and Chebyshev against exact evolution |
 | `example_transverseSqw.jl` | `S⁺S⁻`, `S⁻S⁺` and `SᶻSᶻ` spectra of a magnetized chain |
+| `example_lattices.jl` | `S(q, ω)` of a ladder and a square lattice, `S(q)` of a triangular lattice |
 | `example_entanglement.jl` | entanglement entropy of ground states and after a quench |
 | `example_ramp.jl` | ramp of `Jz` through a phase transition |
 | `example_floquet.jl` | heating and quasienergies under periodic driving |

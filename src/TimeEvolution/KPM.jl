@@ -186,13 +186,19 @@ module KPM
         Sqω(C, q, positions)
 
     Fourier transform the correlation matrix from [`kpm_correlation_matrix`](@ref) to
-    `S(q, ω) = 1/N Σ_ij exp(-iq(r_i - r_j)) C_ij(ω)`.
+    `S(q, ω) = 1/N Σ_ij exp(-iq⋅(r_i - r_j)) C_ij(ω)`. In more than one
+    dimension, `q` is a vector and `positions` is a matrix with one column per site, such as
+    `model.positions`.
     """
-    function Sqω(C::AbstractArray{<:Number,3}, q::Real, positions::AbstractVector{<:Real})
-        N = length(positions)
+    Sqω(C::AbstractArray{<:Number,3}, q::Real, positions::AbstractVector{<:Real}) =
+        Sqω(C, [q], reshape(positions, 1, :))
+
+    function Sqω(C::AbstractArray{<:Number,3}, q, positions::AbstractMatrix{<:Real})
+        N = size(positions, 2)
+        x = positions' * collect(q)
         S = zeros(Float64, size(C, 3))
         for j in 1:N, i in 1:N
-            phase = cis(-q * (positions[i] - positions[j]))
+            phase = cis(x[j] - x[i])
             @views S .+= real.(phase .* C[i, j, :]) ./ N
         end
         return S

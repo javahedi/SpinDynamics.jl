@@ -192,7 +192,7 @@ module KPM_Sqw
 
     function kpm_sqw(ψ0::AbstractVector{<:Number}, 
                             model::SpinModel.Model,
-                            q_list::AbstractVector{Float64}, 
+                            q_list::AbstractVector, 
                             ω_range::AbstractVector{Float64};
                             a::Union{Nothing,Float64}=nothing,
                             b::Union{Nothing,Float64}=nothing,
@@ -202,6 +202,7 @@ module KPM_Sqw
 
                 
         
+        q_list = SpinModel.momentum_list(model, q_list)
         ψ0c = ComplexF64.(ψ0)
         Qn = length(q_list)
         W = length(ω_range)

@@ -10,8 +10,19 @@ CurrentModule = SpinDynamics
 
 ```@docs
 XXZChain
+XXZModel
 build_model
 momenta
+```
+
+## Lattices
+
+```@docs
+Lattice
+Ladder
+SquareLattice
+TriangularLattice
+HoneycombLattice
 ```
 
 ## Ground states and Lanczos

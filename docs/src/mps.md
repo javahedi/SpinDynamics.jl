@@ -64,7 +64,7 @@ A domain wall melts in a 40-site chain, which is far beyond exact methods. For 1
 ```julia
 magnetization_per_site(ψt, model)
 connected_correlations(ψt, model)
-structure_factor(model, ψt)
+structure_factor(model, ψt)       # structure_factor(model, ψt, q) for ladders and 2D
 entanglement_entropy(ψt, model)
 ```
 
