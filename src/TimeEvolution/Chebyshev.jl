@@ -33,99 +33,112 @@ module Chebyshev
         end
     end
 
-    ChebyshevWorkspace(ψ::AbstractVector{T}) where T<:Number = ChebyshevWorkspace{T}(length(ψ))
+    ChebyshevWorkspace(ψ::AbstractVector{T}) where T<:Number = ChebyshevWorkspace{complex(T)}(length(ψ))
+
+    # Smallest number of equal substeps for which the first `n` Chebyshev terms
+    # reproduce exp(-ixR) on [-1, 1] with a total truncation error below `tol`.
+    function _chebyshev_substeps(R::Float64, n::Int, tol::Float64, max_steps::Int)
+        steps = max(1.0, ceil(R / n))
+        while steps <= max_steps
+            r = R / steps
+            # r ≤ n, so the neglected coefficients fall off quickly beyond k = n.
+            tail = 2 * sum(k -> abs(besselj(k, r)), n:(n + 30))
+            tail <= tol / steps && return Int(steps)
+            steps = max(steps + 1, ceil(1.1 * steps))
+        end
+        throw(ArgumentError(
+            "Chebyshev evolution needs more than $max_steps substeps; " *
+            "increase cheb_n, tol, or max_steps"
+        ))
+    end
 
 
     """
-        chebyshev_time_evolve(ψ0, dt, applyH!, model; n=100, Ebounds=(-1.0,1.0), 
-                            workspace=nothing)
+        chebyshev_time_evolve(ψ0, dt, applyH!, model; cheb_n=100, Ebounds=(-1.0,1.0),
+                            workspace=nothing, tol=1e-10, max_steps=100_000)
 
-    Chebyshev time evolution for one time-step `dt`, using `n` Chebyshev terms.
+    Chebyshev time evolution by `dt`, using `cheb_n` Chebyshev terms per substep.
+
+    `dt` can be arbitrarily long: it is split into equal substeps internally so that
+    the truncation error of the expansion stays below `tol`.
 
     Arguments:
-    - ψ0 : initial state (vector)
-    - dt : time step (Float64)
-    - applyH! : function to compute Hψ, signature either
-        `applyH!(out, ψ, model)` 
+    - ψ0 : initial state (real or complex vector)
+    - dt : evolution time (Float64)
+    - applyH! : function to compute Hψ, with signature `applyH!(out, ψ, model)`
     - model : SpinModel.Model instance
 
     Keyword args:
-    - n : number of Chebyshev terms (default 100)
-    - Ebounds : tuple (E_min, E_max) for rescaling H
-    - states, idxmap : optional extra arguments forwarded to applyH!
-    - workspace : optional preallocated ChebyshevWorkspace to avoid allocations
+    - cheb_n : number of Chebyshev terms per substep (default 100)
+    - Ebounds : tuple (E_min, E_max) for rescaling H; must contain the spectrum
+    - workspace : optional preallocated complex ChebyshevWorkspace to avoid allocations
+    - tol : total truncation error allowed
+    - max_steps : throw an `ArgumentError` if more substeps would be needed
 
     Returns:
-    - ψ_t (complex-promoted vector) containing the time-evolved state.
+    - ψ_t (complex vector) containing the time-evolved state.
     """
     function chebyshev_time_evolve(ψ0::AbstractVector{T}, dt::Float64,
                                 applyH!, model::SpinModel.Model; cheb_n::Int=100,
                                 Ebounds::Tuple{Float64,Float64}=(-1.0,1.0),
-                                workspace=nothing) where T<:Number
+                                workspace=nothing, tol::Float64=1e-10,
+                                max_steps::Int=100_000) where T<:Number
         @assert cheb_n >= 1 "cheb_n must be >= 1"
+        tol > 0 || throw(ArgumentError("tol must be positive"))
+        isfinite(dt) || throw(ArgumentError("evolution time must be finite"))
         N = length(ψ0)
         E_min, E_max = Ebounds
-        
+
         # Rescaling constants
-        a = (E_max - E_min) / (2 * 0.9999)  # slight shrink to avoid edge issues
+        a = (E_max - E_min) / (2 * 0.9999)  # slight widening to avoid edge issues
         b = (E_max + E_min) / 2
-        
-        # Precompute Chebyshev coefficients (complex)
-        c = Vector{ComplexF64}(undef, cheb_n)
-        phase_factor = exp(-im * b * dt)
-        for k in 0:cheb_n-1
-            delta_k0 = (k == 0) ? 1.0 : 0.0
-            c[k+1] = (2 - delta_k0) * (-im)^k * besselj(k, a * dt) * phase_factor
-        end
-        
+
+        # A spectrum of zero width only contributes a phase.
+        iszero(a) && return exp(-im * b * dt) .* ψ0
+
+        steps = _chebyshev_substeps(a * abs(dt), cheb_n, tol, max_steps)
+        τ = dt / steps
+
+        # Precompute Chebyshev coefficients (complex), shared by all substeps
+        phase_factor = exp(-im * b * τ)
+        c = [(k == 0 ? 1 : 2) * (-im)^k * besselj(k, a * τ) * phase_factor
+             for k in 0:cheb_n-1]
+
         # Prepare workspace
-        if workspace === nothing
-            ws = ChebyshevWorkspace(ψ0)
-        else
-            ws = workspace
-            @assert length(ws.ϕ_prev) == N "Workspace size mismatch"
-        end
-        
-        # Initialize recurrence
-        copyto!(ws.ϕ_prev, ψ0)  # T₀(Ḣ)ψ0 = ψ0
-        
-        # Compute T1(Ḣ)ψ0 -> ϕ_curr = Ḣ * ϕ_prev
-        apply_rescaled_H!(ws.ϕ_curr, ws.ϕ_prev, applyH!, model, a, b)
-        
-        # Start ψ_t = c0 * T0 + c1 * T1
-        fill!(ws.ψ_t, zero(eltype(ws.ψ_t)))
-        @inbounds for i in eachindex(ws.ψ_t)
-            ws.ψ_t[i] += c[1] * ws.ϕ_prev[i]
-            if cheb_n >= 2
-                ws.ψ_t[i] += c[2] * ws.ϕ_curr[i]
+        ws = workspace === nothing ? ChebyshevWorkspace(ψ0) : workspace
+        @assert length(ws.ϕ_prev) == N "Workspace size mismatch"
+        eltype(ws.ψ_t) <: Complex ||
+            throw(ArgumentError("workspace must have a complex element type"))
+
+        copyto!(ws.ψ_t, ψ0)
+
+        for _ in 1:steps
+            # T₀(Ḣ)ψ = ψ
+            copyto!(ws.ϕ_prev, ws.ψ_t)
+            @. ws.ψ_t = c[1] * ws.ϕ_prev
+            cheb_n == 1 && continue
+
+            # T₁(Ḣ)ψ = Ḣψ
+            apply_rescaled_H!(ws.ϕ_curr, ws.ϕ_prev, applyH!, model, a, b)
+            @. ws.ψ_t += c[2] * ws.ϕ_curr
+
+            # Recurrence for k = 2 .. n-1
+            for k in 2:cheb_n-1
+                # ϕ_next := 2 * Ḣ * ϕ_curr - ϕ_prev
+                apply_rescaled_H!(ws.ϕ_next, ws.ϕ_curr, applyH!, model, a, b)
+
+                @inbounds for i in eachindex(ws.ϕ_next)
+                    ws.ϕ_next[i] = 2 * ws.ϕ_next[i] - ws.ϕ_prev[i]
+                    ws.ψ_t[i] += c[k+1] * ws.ϕ_next[i]
+                end
+
+                # Rotate buffers
+                ws.ϕ_prev, ws.ϕ_curr, ws.ϕ_next = ws.ϕ_curr, ws.ϕ_next, ws.ϕ_prev
             end
         end
-        
-        # If n == 1, we're done
-        if cheb_n == 1
-            return copy(ws.ψ_t)
-        end
-        
-        # Recurrence for k = 2 .. n-1
-        for k in 2:cheb_n-1
-            # ϕ_next := 2 * Ḣ * ϕ_curr - ϕ_prev
-            apply_rescaled_H!(ws.ϕ_next, ws.ϕ_curr, applyH!, model, a, b)
-            
-            @inbounds for i in eachindex(ws.ϕ_next)
-                ws.ϕ_next[i] = 2 * ws.ϕ_next[i] - ws.ϕ_prev[i]
-                ws.ψ_t[i] += c[k+1] * ws.ϕ_next[i]
-            end
-            
-            # Rotate buffers
-            ws.ϕ_prev, ws.ϕ_curr, ws.ϕ_next = ws.ϕ_curr, ws.ϕ_next, ws.ϕ_prev
-        end
-        
+
         return copy(ws.ψ_t)
     end
-
-   
-
-
 
 
     """

@@ -44,8 +44,12 @@ end
 Evolve a state by time `t`.
 
 Currently supported methods:
-- `:krylov`
-- `:chebyshev`
+- `:krylov`: `kry_m` sets the Krylov dimension.
+- `:chebyshev`: `cheb_n` sets the number of Chebyshev terms and `Ebounds` the
+  spectral bounds, which are estimated if not given.
+
+`t` can be arbitrarily long. Both methods split it into substeps internally to keep
+the estimated error of the evolution below `tol` (default `1e-10`).
 """
 function time_evolve(
     model::SpinModel.Model,
