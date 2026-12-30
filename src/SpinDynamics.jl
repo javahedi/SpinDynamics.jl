@@ -36,6 +36,11 @@ module SpinDynamics
             
 
 
+    include("Entanglement.jl")
+    using .Entanglement
+    export entanglement_entropy
+
+
     include("LanczosSqw.jl")
     using .LanczosSqw
     export lanczos_sqw

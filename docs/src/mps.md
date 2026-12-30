@@ -65,6 +65,7 @@ A domain wall melts in a 40-site chain, which is far beyond exact methods. For 1
 magnetization_per_site(ψt, model)
 connected_correlations(ψt, model)
 structure_factor(model, ψt)
+entanglement_entropy(ψt, model)
 ```
 
 `dynamical_structure_factor` is not available for matrix product states yet.

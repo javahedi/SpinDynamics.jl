@@ -13,6 +13,7 @@ makedocs(
         "Time evolution" => "time_evolution.md",
         "Ramps and Floquet driving" => "driven.md",
         "Spectroscopy" => "spectroscopy.md",
+        "Entanglement" => "entanglement.md",
         "Matrix product states" => "mps.md",
         "Finite temperature" => "thermal.md",
         "Semiclassical dynamics" => "semiclassics.md",

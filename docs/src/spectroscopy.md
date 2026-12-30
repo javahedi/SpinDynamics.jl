@@ -69,6 +69,34 @@ Both approaches describe the same spectral structure but use different numerical
 </div>
 ```
 
+## Transverse spectra
+
+By default, `dynamical_structure_factor` measures `Sᶻ`. With `component`, the excitation is a spin flip instead:
+
+| `component` | Spectrum | Operator acting on the state |
+| --- | --- | --- |
+| `:zz` | `⟨SᶻSᶻ⟩` | `Sᶻ`, keeps the magnetization |
+| `:pm` | `⟨S⁺S⁻⟩` | `S⁻`, lowers it by one |
+| `:mp` | `⟨S⁻S⁺⟩` | `S⁺`, raises it by one |
+
+```julia
+S = dynamical_structure_factor(model, ψ0, q, ω; component = :pm, eta = 0.05)
+```
+
+This works with Lanczos, KPM and [at finite temperature](thermal.md). A model with fixed `nup` can be used as it is: the neighbouring sector is built automatically.
+
+For the ground state of a Heisenberg chain without a field, `⟨S⁺S⁻⟩` and `⟨S⁻S⁺⟩` are both twice `⟨SᶻSᶻ⟩`. An anisotropy or a magnetization makes them differ. Energies `ω` are measured from the energy of `ψ0` and include the field. In a fixed sector, `ω` can therefore be negative, unless the field in the model makes that sector the ground state.
+
+The figure shows a 16-site Heisenberg chain magnetized by a field, with 11 spins up. `⟨SᶻSᶻ⟩` has low-energy modes away from `q = π`, at a momentum set by the magnetization. In the transverse spectra, the low-energy mode stays at `q = π`. `⟨S⁺S⁻⟩` also has a peak at `q = 0` at the energy of the field. The script is [`example_transverseSqw.jl`](https://github.com/javahedi/SpinDynamics.jl/blob/main/examples/example_transverseSqw.jl).
+
+```@raw html
+<div style="text-align: center;">
+  <img src="../assets/transverse_sqw_L16.png"
+       alt="Longitudinal and the two transverse dynamical structure factors of a magnetized Heisenberg chain"
+       style="width: 100%; max-width: 1500px;">
+</div>
+```
+
 ## Static structure factor
 
 The static structure factor is available through [`structure_factor`](@ref):

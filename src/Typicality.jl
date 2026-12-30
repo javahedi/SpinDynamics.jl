@@ -11,6 +11,7 @@ module Typicality
     using Random
     using ..SpinModel
     using ..Hamiltonian
+    using ..Hamiltonian: excitation_operator
     using ..Lanczos
     using ..TimeEvolution: krylov_time_evolve
     using ..TimeEvolution.Krylov: _krylov_evolve!
@@ -177,15 +178,18 @@ module Typicality
         q_list::Vector{Float64}, ω_range::Vector{Float64};
         eta::Real=0.1, samples::Int=1, rng::AbstractRNG=Random.default_rng(),
         kry_m::Int=30, tol::Float64=1e-10,
-        starts=_random_vectors(model, samples, rng),
+        starts=_random_vectors(model, samples, rng), component::Symbol=:zz,
     )
         eta > 0 || throw(ArgumentError("eta must be positive"))
         _check(model, β)
+        excite, target = excitation_operator(model, component)
+        target === nothing && return zeros(length(q_list), length(ω_range))
 
         # S(q, ω) = ∫ dt/2π exp(iωt - (ηt)²/2) ⟨S_q†(t) S_q⟩, as a sum over time steps.
         # The sum repeats the spectrum with period 2π/dt, which must be long enough to
         # keep the copies away from the requested frequencies.
-        Emin, Emax = estimate_energy_bounds(apply_H!, model)
+        bounds = [estimate_energy_bounds(apply_H!, m) for m in unique(objectid, (model, target))]
+        Emin, Emax = minimum(first, bounds), maximum(last, bounds)
         span = 1.05 * (Emax - Emin) + maximum(abs, ω_range; init=0.0) + 7 * eta
         dt = 2π / span
         times = dt .* (0:ceil(Int, 7 / (eta * dt)))
@@ -196,16 +200,16 @@ module Typicality
 
         average = _average(model, β, starts; kry_m, tol) do ψ
             S = zeros(Float64, length(q_list), length(ω_range))
-            ϕ = [Sz_q_vector(model, ψ, q) for q in q_list]
+            ϕ = [excite(ψ, q) for q in q_list]
             χ = ψ
             for k in eachindex(times)
                 if k > 1
                     χ = _evolve(model, χ, dt; kry_m, tol)
-                    ϕ = [_evolve(model, ϕq, dt; kry_m, tol) for ϕq in ϕ]
+                    ϕ = [_evolve(target, ϕq, dt; kry_m, tol) for ϕq in ϕ]
                 end
                 for (iq, q) in enumerate(q_list)
                     # S_q χ = Σ_r exp(iqr) S_r χ, so ⟨S_q χ|ϕ⟩ = ⟨χ|S_q† ϕ⟩
-                    C = dot(Sz_q_vector(model, χ, q), ϕ[iq])
+                    C = dot(excite(χ, q), ϕ[iq])
                     @. S[iq, :] += real(transform[:, k] * C)
                 end
             end

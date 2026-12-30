@@ -167,9 +167,21 @@ end
 
 
 """
-    dynamical_structure_factor(model, ψ0, q, ω; method=:lanczos, kwargs...)
+    dynamical_structure_factor(model, ψ0, q, ω; component=:zz, method=:lanczos, kwargs...)
 
-Compute the dynamical spin structure factor `S(q, ω)`.
+Compute the dynamical spin structure factor `S(q, ω)` of the state `ψ0`, which should be
+an eigenstate such as the ground state. The result has one row per `q`.
+
+`component` selects the operator that creates the excitations `n` in
+
+    S(q, ω) = Σₙ |⟨n|O_q|ψ0⟩|² δ(ω - Eₙ + E₀),   O_q = L^(-1/2) Σ_r exp(iqr) O_r
+
+- `:zz`: `O = Sᶻ`, the longitudinal spectrum. It keeps the magnetization.
+- `:pm`: `O = S⁻`, the spectrum of `⟨S⁺S⁻⟩`. It lowers the magnetization by one.
+- `:mp`: `O = S⁺`, the spectrum of `⟨S⁻S⁺⟩`. It raises the magnetization by one.
+
+If the model has a fixed `nup`, the basis of the neighbouring sector is built
+automatically.
 
 Currently supported methods:
 - `:lanczos`
@@ -213,7 +225,7 @@ end
 
 
 """
-    dynamical_structure_factor(model, q, ω; β, eta=0.1, samples=1, kwargs...)
+    dynamical_structure_factor(model, q, ω; β, component=:zz, eta=0.1, samples=1, kwargs...)
 
 Compute the spin structure factor `S(q, ω)` in thermal equilibrium at inverse
 temperature `β`, using quantum typicality.
@@ -223,7 +235,8 @@ longer time evolution. The result has a statistical error, which decreases as
 `1/sqrt(samples)` and is largest for small systems at low temperature. At
 negative `ω` the system gives up energy.
 
-If the model has a fixed `nup`, the average runs over that sector only.
+`component` is `:zz`, `:pm` or `:mp`, as in the method above. If the model has a fixed
+`nup`, the average runs over that sector only.
 See [`thermal_average`](@ref) for `rng`, `kry_m` and `tol`.
 """
 function dynamical_structure_factor(

@@ -57,6 +57,16 @@ module SpinModel
         return nothing
     end
 
+    # The same Hamiltonian in the sector with `Δ` more up spins, or `nothing` if there is
+    # no such sector. The full basis already holds every sector.
+    function shifted_sector(model::Model, Δ::Int)
+        model.nup === nothing && return model
+        nup = model.nup + Δ
+        0 <= nup <= model.L || return nothing
+        return build_model(model.L; nup, hopping=model.hopping_list,
+                           onsite_field=model.onsite_field, zz=model.zz_list)
+    end
+
     """
         DrivenModel(H0, f1 => V1, f2 => V2, ...)
 

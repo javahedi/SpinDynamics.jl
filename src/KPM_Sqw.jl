@@ -12,6 +12,8 @@ module KPM_Sqw
 
     function _rescaling_from_bounds(E_min::Real, E_max::Real)
         a = (E_max - E_min) / (2 * 0.99)
+        # A single level, as in the fully polarized sector, has no width to rescale.
+        a <= 1e-10 * max(1, abs(E_max)) && (a = 1.0)
         b = (E_max + E_min) / 2
         return Float64(a), Float64(b)
     end
@@ -195,7 +197,8 @@ module KPM_Sqw
                             a::Union{Nothing,Float64}=nothing,
                             b::Union{Nothing,Float64}=nothing,
                             kpm_m::Int=200,
-                            kernel::Symbol=:jackson)
+                            kernel::Symbol=:jackson,
+                            component::Symbol=:zz)
 
                 
         
@@ -208,9 +211,12 @@ module KPM_Sqw
         apply_H!(tmp, ψ0c, model)
         E0 = real(dot(ψ0c, tmp))
                 
+        excite, target = Hamiltonian.excitation_operator(model, component)
+        target === nothing && return Smat
+
         # Get rescaling parameters once
         if a === nothing || b === nothing
-            a, b = get_rescaling_params(apply_H!, model)
+            a, b = get_rescaling_params(apply_H!, target)
         end
     
         
@@ -220,7 +226,7 @@ module KPM_Sqw
        
             
          
-            phi = Sz_q_vector(model, ψ0c, q)
+            phi = excite(ψ0c, q)
             norm_phi = norm(phi)
 
             if norm_phi == 0
@@ -240,7 +246,7 @@ module KPM_Sqw
             S = kpm_sw(
                 phi,
                 apply_H!,
-                model,
+                target,
                 ω_range;
                 kpm_m=kpm_m,
                 a=a,

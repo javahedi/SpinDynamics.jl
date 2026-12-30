@@ -205,6 +205,25 @@ function SpinDynamics.connected_correlations(ψ::MPS, model::Model)
     ]
 end
 
+function SpinDynamics.entanglement_entropy(
+    ψ::MPS, model::Model; sites=1:(model.L ÷ 2), α::Real=1,
+)
+    E = SpinDynamics.Entanglement
+    _check_length(model, ψ)
+    E.check_arguments(model, sites, α)
+    L, n = model.L, length(sites)
+    block = sort(collect(sites))
+    cut = block == 1:n ? n : block == (L - n + 1):L ? L - n : throw(ArgumentError(
+        "for an MPS, `sites` must be a block at either end of the chain"
+    ))
+    # An empty subsystem or the whole chain has no entanglement.
+    0 < cut < L || return 0.0
+
+    ϕ = orthogonalize(ψ, cut)
+    _, S, _ = ITensorMPS.svd(ϕ[cut], ITensorMPS.uniqueinds(ϕ[cut], ϕ[cut + 1]))
+    return E.entropy_from_weights([abs2(S[k, k]) for k in 1:minimum(size(S))], α)
+end
+
 function SpinDynamics.structure_factor(model::Model, ψ::MPS)
     C = SpinDynamics.connected_correlations(ψ, model)
     L = model.L

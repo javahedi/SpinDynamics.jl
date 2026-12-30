@@ -89,3 +89,18 @@ end
     @test magnetization_per_site(polarized_state(MPS, XXZChain(6); up=false),
                                  XXZChain(6)) ≈ fill(-0.5, 6)
 end
+
+@testset "Entanglement entropy of an MPS" begin
+    @testset "nup = $nup" for nup in (4, nothing)
+        model = XXZChain(8; Jz=0.7, nup)
+        exact = time_evolve(model, neel_state(model), 1.0)
+        ψ = time_evolve(model, neel_state(MPS, model), 1.0)
+        for sites in (1:4, 1:1, 1:7, 6:8), α in (1, 2)
+            @test entanglement_entropy(ψ, model; sites, α) ≈
+                  entanglement_entropy(exact, model; sites, α) atol=1e-3
+        end
+        @test entanglement_entropy(ψ, model) ≈ entanglement_entropy(ψ, model; sites=5:8)
+        @test entanglement_entropy(ψ, model; sites=1:8) == 0
+        @test_throws ArgumentError entanglement_entropy(ψ, model; sites=2:3)
+    end
+end
