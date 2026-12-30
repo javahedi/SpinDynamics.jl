@@ -72,7 +72,7 @@ module Hamiltonian
                 ))
             end
 
-            result = zeros(T, length(ψ))
+            result = zeros(op_type === :y ? complex(T) : T, length(ψ))
 
             for (idx, state) in enumerate(model.states)
                 current_bit = bit_at(state, bit_pos)
