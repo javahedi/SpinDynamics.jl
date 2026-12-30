@@ -119,6 +119,31 @@ function time_evolve(
 end
 
 
+"""
+    time_evolve(H::DrivenModel, ψ0, t; tol=1e-8, dtmax=Inf, kry_m=30, max_steps=100_000)
+    time_evolve(H::DrivenModel, ψ0, (t1, t2); kwargs...)
+
+Evolve a state with a time-dependent Hamiltonian, from time 0 to `t` or from `t1` to `t2`.
+
+The time step adapts to keep the estimated total error below `tol`. Each step is a
+fourth-order commutator-free Magnus step with Krylov exponentials.
+
+If `H(t)` is constant for a long time and then has a short pulse, set `dtmax` below the
+length of the pulse, so that no step can skip it. A drive that jumps is allowed.
+"""
+function time_evolve(H::SpinModel.DrivenModel, ψ0::AbstractVector,
+                     tspan::Tuple{Real,Real}; method::Symbol=:krylov, kwargs...)
+    method === :krylov || throw(ArgumentError(
+        "a DrivenModel can only be evolved with method=:krylov"
+    ))
+    return TimeEvolution.Driven.driven_time_evolve(
+        H, ψ0, Float64(tspan[1]), Float64(tspan[2]); kwargs...)
+end
+
+time_evolve(H::SpinModel.DrivenModel, ψ0::AbstractVector, t::Real; kwargs...) =
+    time_evolve(H, ψ0, (0.0, t); kwargs...)
+
+
 
 
 """

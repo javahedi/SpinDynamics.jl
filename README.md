@@ -22,6 +22,7 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 - Matrix-free Hamiltonian application
 - Lanczos ground-state calculations
 - Krylov and Chebyshev real-time evolution
+- Time-dependent Hamiltonians: ramps, and Floquet drives with quasienergies
 - Static spin structure factors
 - Dynamical structure factors `S(q, ω)` using Lanczos or KPM
 - Common initial states and local observables
@@ -76,6 +77,13 @@ Real-time evolution uses the same high-level interface:
 ψt = time_evolve(model, ψ0, 0.5; method=:krylov)
 ```
 
+Couplings can depend on time, for ramps and periodic drives:
+
+```julia
+H = XXZChain(L; Jz=t -> 1 + 0.5cos(3t), nup=L ÷ 2)
+ψt = time_evolve(H, neel_state(H(0.0)), 10.0)
+```
+
 For chains that are too long for exact methods, load ITensorMPS.jl and build the model without its many-body basis:
 
 ```julia
@@ -99,6 +107,8 @@ Runnable scripts are kept in [`examples/`](examples/):
 - [`example_lanczosSqw.jl`](examples/example_lanczosSqw.jl)
 - [`example_kpmSqw.jl`](examples/example_kpmSqw.jl)
 - [`example_time_evolution.jl`](examples/example_time_evolution.jl)
+- [`example_ramp.jl`](examples/example_ramp.jl): ramp through a phase transition
+- [`example_floquet.jl`](examples/example_floquet.jl): heating and quasienergies under periodic driving
 - [`example_mps.jl`](examples/example_mps.jl): TDVP with ITensorMPS.jl
 - [`example_thermal.jl`](examples/example_thermal.jl): finite temperature
 - [`example_semiclassics.jl`](examples/example_semiclassics.jl): DTWA and cluster TWA
@@ -113,6 +123,8 @@ The plotting dependencies used by these scripts are isolated in `examples/Projec
 | Momentum grid | `momenta` |
 | Ground state | `groundstate` |
 | Real-time evolution | `time_evolve` |
+| Time-dependent model | `DrivenModel`, or `XXZChain` with functions of time |
+| Periodic driving | `stroboscopic`, `floquet_spectrum`, `floquet_operator` |
 | Static structure factor | `structure_factor` |
 | Dynamical structure factor | `dynamical_structure_factor` |
 | Thermal averages | `thermal_average` |

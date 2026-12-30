@@ -22,11 +22,13 @@ export kpm_dynamical_correlation,
 include("Chebyshev.jl")
 include("Krylov.jl")
 include("KPM.jl")
+include("Driven.jl")
 
 
 # Make submodules available
 using .Krylov
 using .Chebyshev
 using .KPM
+using .Driven
 
 end # module
