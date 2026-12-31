@@ -95,6 +95,23 @@ SpinDynamics.jl is under active development, and the API may still change. Bug r
 julia --project=. -e 'using Pkg; Pkg.test()'
 ```
 
+## Acknowledgements
+
+The matrix-product-state methods (DMRG and TDVP) are built on [ITensors.jl](https://github.com/ITensor/ITensors.jl) and [ITensorMPS.jl](https://github.com/ITensor/ITensorMPS.jl). If you use them in your work, please cite the [ITensor paper](https://scipost.org/10.21468/SciPostPhysCodeb.4), and the [codebase release](https://github.com/ITensor/ITensors.jl#citation) for the version you used:
+
+```bibtex
+@article{ITensor,
+    title={{The ITensor Software Library for Tensor Network Calculations}},
+    author={Matthew Fishman and Steven R. White and E. Miles Stoudenmire},
+    journal={SciPost Phys. Codebases},
+    pages={4},
+    year={2022},
+    publisher={SciPost},
+    doi={10.21468/SciPostPhysCodeb.4},
+    url={https://scipost.org/10.21468/SciPostPhysCodeb.4},
+}
+```
+
 ## License
 
 SpinDynamics.jl is released under the [MIT License](LICENSE).
