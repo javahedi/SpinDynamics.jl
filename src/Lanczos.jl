@@ -94,6 +94,15 @@ module Lanczos
         return w
     end
 
+    # Some LAPACK versions, such as the one in Julia 1.10.14, return the wrong eigenvalue of a
+    # 2 × 2 matrix if only the lowest one is requested, or both in the wrong order.
+    function _lowest_eigenpair(α, β)
+        T = SymTridiagonal(α, β)
+        values, vectors = length(α) == 2 ? eigen(T) : eigen(T, 1:1)
+        E, k = findmin(values)
+        return E, vectors[:, k]
+    end
+
     """
         lanczos_groundstate(applyH!, model; lanc_m=100, tol=1e-12, vector=true,
                             rng=Random.default_rng())
@@ -130,8 +139,7 @@ module Lanczos
             axpy!(-α[j], v, w)
             b = norm(w)
 
-            values, vectors = eigen(SymTridiagonal(α, β), 1:1)
-            E, y = values[1], vectors[:, 1]
+            E, y = _lowest_eigenpair(α, β)
             (j == m || b * abs(y[j]) <= tol * max(1, abs(E))) && break
 
             push!(β, b)

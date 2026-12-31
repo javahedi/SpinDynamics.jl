@@ -17,16 +17,12 @@ module Basis
     end
 
 
-    """
-        BasisIndex <: AbstractDict{UInt64,Int}
-
-    Map from a basis state to its position in the basis, for the full basis and for a
-    fixed number of up spins.
-
-    A dictionary would need more memory than the state vectors. In the order produced by
-    [`build_sector_basis`](@ref), the position is a sum of two terms, one for each half of
-    the bits (Lin's method), so two tables with about `2^(L/2)` entries are enough.
-    """
+    # Map from a basis state to its position in the basis, for the full basis and for a fixed
+    # number of up spins.
+    #
+    # A dictionary would need more memory than the state vectors. In the order produced by
+    # build_sector_basis, the position is a sum of two terms, one for each half of the bits
+    # (Lin's method), so two tables with about 2^(L/2) entries are enough.
     struct BasisIndex <: AbstractDict{UInt64,Int}
         states::Vector{UInt64}
         nup::Int                # -1 for the full basis
