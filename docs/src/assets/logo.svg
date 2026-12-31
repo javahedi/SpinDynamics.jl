@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" role="img" aria-label="SpinDynamics.jl logo: a smiling spinning top whose axis is a spin arrow">
+<title>SpinDynamics.jl logo: a smiling spinning top whose axis is a spin arrow</title>
+<defs></defs>
+<ellipse cx="236" cy="466" rx="92" ry="13" fill="#9558B2" opacity=".22"/>
+<ellipse cx="236" cy="98" rx="120" ry="34" fill="none" stroke="#389826" stroke-width="11" />
+<g transform="translate(275 300) rotate(17)">
+<g transform="translate(0.0 -146.0) rotate(0.0)" ><path d="M0 90.0V-51.4" stroke="#CB3C33" stroke-width="20" stroke-linecap="round"/><path d="M0 -90.0L29.0 -34.9H-29.0Z" fill="#CB3C33" stroke="#CB3C33" stroke-width="7.0" stroke-linejoin="round"/></g>
+<clipPath id="c"><path d="M-128 -28C-128 -62 -70 -78 0 -78S128 -62 128 -28C128 30 48 84 10 146Q0 160 -10 146C-48 84 -128 30 -128 -28Z"/></clipPath>
+<path d="M-128 -28C-128 -62 -70 -78 0 -78S128 -62 128 -28C128 30 48 84 10 146Q0 160 -10 146C-48 84 -128 30 -128 -28Z" fill="#9558B2"/>
+<g clip-path="url(#c)"><path d="M-140 -60Q0 -14 140 -60V-100H-140Z" fill="#4063D8"/><path d="M-140 -58Q0 -12 140 -58" fill="none" stroke="#fff" stroke-width="7" opacity=".9"/>
+<path d="M-90 62Q0 98 90 62V170H-90Z" fill="#389826"/><path d="M-90 62Q0 98 90 62" fill="none" stroke="#fff" stroke-width="7" opacity=".9"/></g>
+<ellipse cx="-23.0" cy="8.0" rx="11.5" ry="14.9" fill="#fff"/><circle cx="-18.9" cy="10.0" r="7.6" fill="#2b2140"/><circle cx="-16.2" cy="6.0" r="2.6" fill="#fff"/><ellipse cx="-44.6" cy="28.2" rx="9.5" ry="5.9" fill="#fff" opacity=".35"/><ellipse cx="23.0" cy="8.0" rx="11.5" ry="14.9" fill="#fff"/><circle cx="24.3" cy="10.0" r="7.6" fill="#2b2140"/><circle cx="27.0" cy="6.0" r="2.6" fill="#fff"/><ellipse cx="44.6" cy="28.2" rx="9.5" ry="5.9" fill="#fff" opacity=".35"/><path d="M-14.9 31.0Q0.0 48.5 14.9 31.0" fill="none" stroke="#fff" stroke-width="6.2" stroke-linecap="round"/>
+</g>
+<g fill="none" stroke-width="11" stroke-linecap="round"><path d="M96 232Q74 278 98 326" stroke="#4063D8"/><path d="M58 250Q46 279 58 308" stroke="#4063D8" opacity=".5"/><path d="M424 262Q442 312 412 356" stroke="#4063D8"/><path d="M464 290Q470 316 458 340" stroke="#4063D8" opacity=".5"/></g>
+</svg>
