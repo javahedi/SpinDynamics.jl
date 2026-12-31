@@ -92,8 +92,8 @@ module TruncatedWigner
         return s
     end
 
-    # Field B_i = ∂H/∂S_i from the bonds in `hopping` and `zz`
-    function _add_bond_fields!(B, s, hopping, zz)
+    # Field B_i = ∂H/∂S_i from the bonds in `hopping`, `zz` and `dm`
+    function _add_bond_fields!(B, s, hopping, zz, dm)
         @inbounds for (i, j, J) in hopping
             # J (S⁺S⁻ + S⁻S⁺) = 2J (SˣSˣ + SʸSʸ)
             B[1, i] += 2J * s[1, j]
@@ -105,6 +105,13 @@ module TruncatedWigner
             B[3, i] += Jz * s[3, j]
             B[3, j] += Jz * s[3, i]
         end
+        @inbounds for (i, j, D) in dm
+            # D (SˣᵢSʸⱼ - SʸᵢSˣⱼ)
+            B[1, i] += D * s[2, j]
+            B[2, i] -= D * s[1, j]
+            B[1, j] -= D * s[2, i]
+            B[2, j] += D * s[1, i]
+        end
         return B
     end
 
@@ -113,7 +120,7 @@ module TruncatedWigner
     # Precession: ds/dt = B × s
     function _derivative!(ds, s, sys::SpinSystem, B)
         fill!(B, 0)
-        _add_bond_fields!(B, s, sys.model.hopping_list, sys.model.zz_list)
+        _add_bond_fields!(B, s, sys.model.hopping_list, sys.model.zz_list, sys.model.dm_list)
         @inbounds for i in axes(s, 2)
             Bx = B[1, i] + sys.model.transverse_field[i]
             By = B[2, i]
@@ -156,6 +163,7 @@ module TruncatedWigner
         clusters::Vector{Cluster}
         hopping::Vector{Tuple{Int,Int,Float64}}     # bonds between clusters
         zz::Vector{Tuple{Int,Int,Float64}}
+        dm::Vector{Tuple{Int,Int,Float64}}
     end
 
     # Consecutive sites in groups of `cluster_size`, or the given clusters
@@ -212,9 +220,14 @@ module TruncatedWigner
             (; H, S) = clusters[of[i]]
             H .+= Jz .* (S[3, at[i]] * S[3, at[j]])
         end
+        for (i, j, D) in model.dm_list
+            of[i] == of[j] || continue
+            (; H, S) = clusters[of[i]]
+            H .+= D .* (S[1, at[i]] * S[2, at[j]] .- S[2, at[i]] * S[1, at[j]])
+        end
         between(bonds) = filter(b -> of[b[1]] != of[b[2]], bonds)
         return ClusterSystem(model, clusters, between(model.hopping_list),
-                             between(model.zz_list))
+                             between(model.zz_list), between(model.dm_list))
     end
 
     """
@@ -241,16 +254,20 @@ module TruncatedWigner
     ```
     """
     function rg_clusters(model::SpinModel.Model)
-        bonds = Dict{Tuple{Int,Int},Tuple{Float64,Float64}}()
+        bonds = Dict{Tuple{Int,Int},Tuple{ComplexF64,Float64}}()
         for (i, j, J) in model.hopping_list
-            xy, zz = get(bonds, minmax(i, j), (0.0, 0.0))
+            xy, zz = get(bonds, minmax(i, j), (0.0im, 0.0))
             bonds[minmax(i, j)] = (xy + J, zz)
         end
+        for (i, j, D) in model.dm_list
+            xy, zz = get(bonds, minmax(i, j), (0.0im, 0.0))
+            bonds[minmax(i, j)] = (xy + im * (i < j ? D : -D) / 2, zz)
+        end
         for (i, j, Jz) in model.zz_list
-            xy, zz = get(bonds, minmax(i, j), (0.0, 0.0))
+            xy, zz = get(bonds, minmax(i, j), (0.0im, 0.0))
             bonds[minmax(i, j)] = (xy, zz + Jz)
         end
-        # The energies of two spins are ±J - Jz/4 and, twice, Jz/4.
+        # The energies of two spins are ±|J + iD/2| - Jz/4 and, twice, Jz/4.
         width((xy, zz)) = abs(xy) + max(abs(xy), abs(zz) / 2)
         strengths = [(-width(J), bond) for (bond, J) in bonds if width(J) > 0]
 
@@ -328,7 +345,7 @@ module TruncatedWigner
     function _derivative!(dx, x, sys::ClusterSystem, cache)
         _spins!(cache.s, x, sys)
         fill!(cache.B, 0)
-        _add_bond_fields!(cache.B, cache.s, sys.hopping, sys.zz)
+        _add_bond_fields!(cache.B, cache.s, sys.hopping, sys.zz, sys.dm)
         for (n, c) in enumerate(sys.clusters)
             H, M = cache.H[n], cache.M[n]
             copyto!(H, c.H)
@@ -393,8 +410,8 @@ module TruncatedWigner
     # Integration and averaging
     # --------------------------------------------------
 
-    # Upper bound on the field that `hopping` and `zz` bonds exert on each spin
-    function _bond_rates(L, hopping, zz)
+    # Upper bound on the field that the bonds exert on each spin
+    function _bond_rates(L, hopping, zz, dm)
         rate = zeros(L)
         for (i, j, J) in hopping
             rate[i] += 2 * abs(J)
@@ -404,6 +421,10 @@ module TruncatedWigner
             rate[i] += abs(Jz)
             rate[j] += abs(Jz)
         end
+        for (i, j, D) in dm
+            rate[i] += abs(D)
+            rate[j] += abs(D)
+        end
         return rate
     end
 
@@ -411,11 +432,11 @@ module TruncatedWigner
     function _max_frequency(sys::SpinSystem)
         m = sys.model
         return maximum(hypot.(m.onsite_field, m.transverse_field) .+
-                       _bond_rates(m.L, m.hopping_list, m.zz_list))
+                       _bond_rates(m.L, m.hopping_list, m.zz_list, m.dm_list))
     end
 
     function _max_frequency(sys::ClusterSystem)
-        rate = _bond_rates(sys.model.L, sys.hopping, sys.zz)
+        rate = _bond_rates(sys.model.L, sys.hopping, sys.zz, sys.dm)
         return maximum(sys.clusters) do c
             E = eigvals(Hermitian(c.H))
             E[end] - E[1] + sum(rate[c.sites])

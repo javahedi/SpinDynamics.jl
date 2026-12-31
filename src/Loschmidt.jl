@@ -32,6 +32,8 @@ module Loschmidt
 
     With `using ITensorMPS`, `ψ0` and the `targets` can also be `MPS` with real tensors, and
     `model` a `Model`. The states then only have to be evolved up to half of the last time.
+    With a Dzyaloshinskii–Moriya interaction the tensors can be complex, and the evolution
+    takes about twice as long.
 
     # Example
     ```julia

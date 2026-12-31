@@ -129,7 +129,8 @@ module Driven
     function _first_step(H::SpinModel.DrivenModel, t::Float64)
         largest = max(maximum(abs, H.hopping; init=0.0), maximum(abs, H.zz; init=0.0),
                       maximum(abs, H.onsite_field; init=0.0),
-                      maximum(abs, H.transverse_field; init=0.0))
+                      maximum(abs, H.transverse_field; init=0.0),
+                      maximum(abs, H.dm; init=0.0))
         largest *= maximum(abs, SpinModel.drive_weights(H, t))
         return largest > 0 ? 0.01 / largest : 0.01
     end

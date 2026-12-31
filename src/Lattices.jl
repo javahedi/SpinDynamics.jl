@@ -123,11 +123,13 @@ module Lattices
 
 
     """
-        XXZModel(lattice; Jxy=1.0, Jz=1.0, hz=0.0, hx=0.0, nup=nothing, basis=true)
+        XXZModel(lattice; Jxy=1.0, Jz=1.0, hz=0.0, hx=0.0, D=0.0, nup=nothing, basis=true)
 
     Construct a nearest-neighbour spin-1/2 XXZ model on a [`Lattice`](@ref).
 
-    `Jxy` and `Jz` are numbers, or tuples with one value per bond direction. The other
+    `Jxy`, `Jz` and `D` are numbers, or tuples with one value per bond direction. The
+    Dzyaloshinskii–Moriya interaction `D ẑ⋅(Sᵢ × Sⱼ)` of a bond points from `i` to `j`, as
+    listed in `lattice.bonds`, which is along the bond direction. The other
     arguments are the same as for [`XXZChain`](@ref), but cannot depend on time; use a
     [`DrivenModel`](@ref) for that.
 
@@ -143,6 +145,7 @@ module Lattices
         Jz::Union{Real,Tuple}=1.0,
         hz::Real=0.0,
         hx::Real=0.0,
+        D::Union{Real,Tuple}=0.0,
         nup::Union{Nothing,Int}=nothing,
         basis::Bool=true,
     )
@@ -152,6 +155,7 @@ module Lattices
             nup, basis,
             hopping=_couplings(lattice, Jxy, 0.5),
             zz=_couplings(lattice, Jz, 1.0),
+            dm=_couplings(lattice, D, 1.0),
             onsite_field=fill(Float64(hz), L),
             transverse_field=fill(Float64(hx), L),
             positions=lattice.positions,

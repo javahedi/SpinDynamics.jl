@@ -28,6 +28,10 @@ function ITensorMPS.OpSum(model::Model)
     for (i, j, Jz) in model.zz_list
         os += (Jz, "Sz", i, "Sz", j)
     end
+    for (i, j, D) in model.dm_list
+        os += (im * D / 2, "S+", i, "S-", j)
+        os += (-im * D / 2, "S-", i, "S+", j)
+    end
     for (i, h) in enumerate(model.onsite_field)
         os += (h, "Sz", i)
     end
@@ -131,6 +135,7 @@ function SpinDynamics.PublicAPI._dmrg_groundstate(
         _check_length(model, init)
         ψ = init
     end
+    isempty(model.dm_list) || (ψ = complex.(ψ))
 
     E0, ψ0 = dmrg(
         MPO(model, siteinds(ψ)), ψ;
@@ -145,7 +150,8 @@ end
 # --------------------------------------------------
 _has_long_bonds(model::Model) =
     any(b -> abs(b[1] - b[2]) > 1, model.hopping_list) ||
-    any(b -> abs(b[1] - b[2]) > 1, model.zz_list)
+    any(b -> abs(b[1] - b[2]) > 1, model.zz_list) ||
+    any(b -> abs(b[1] - b[2]) > 1, model.dm_list)
 
 # Evolve ψ by one time step.
 function _tdvp_step(
@@ -214,6 +220,9 @@ _is_real(ψ::MPS) = all(T -> eltype(T) <: Real, ψ)
 #     ⟨φ| exp(-iHt) |ψ0⟩ = ⟨φ(t/2)*|ψ0(t/2)⟩,
 # so evolving to t/2 is enough. It needs much less entanglement, and the overlap is not
 # computed between two almost orthogonal states of which only one was truncated.
+#
+# A Dzyaloshinskii–Moriya interaction makes H complex. Then ⟨φ| is evolved backwards on its
+# own, ⟨φ(-t/2)|ψ0(t/2)⟩, which needs a second evolution.
 function SpinDynamics.loschmidt_echo(
     model::Model,
     ψ0::MPS,
@@ -246,13 +255,16 @@ function SpinDynamics.loschmidt_echo(
             "all states must have the same site indices; pass `sites=siteinds(ψ0)` when " *
             "you create the targets"
         ))
-        _is_real(ψ) || throw(ArgumentError(
+        !isempty(model.dm_list) || _is_real(ψ) || throw(ArgumentError(
             "the Loschmidt echo of an MPS needs states with real tensors"
         ))
     end
 
     H = MPO(model, siteinds(ψ0))
-    evolved = copy(states)
+    is_real = isempty(model.dm_list)
+    evolved = copy(states)              # to positive times; only ψ0 if H is complex
+    is_real || resize!(evolved, 1)
+    backward = is_real ? evolved : copy(states)
     t = 0.0
     P = map(times) do tnext
         τ = (tnext - t) / 2
@@ -262,10 +274,19 @@ function SpinDynamics.loschmidt_echo(
                 H, evolved[n], τ / nsteps; maxdim, cutoff, nsite, krylov_expand, kwargs...,
             )
         end
+        if !is_real
+            for n in unique(index), _ in 1:nsteps
+                backward[n] = _tdvp_step(
+                    H, backward[n], -τ / nsteps;
+                    maxdim, cutoff, nsite, krylov_expand, kwargs...,
+                )
+            end
+        end
         t = Float64(tnext)
-        sum(n -> abs2(inner(conj.(evolved[n]), evolved[1])), index)
+        bra(n) = is_real ? conj.(evolved[n]) : backward[n]
+        sum(n -> abs2(inner(bra(n), evolved[1])), index)
     end
-    foreach(ψ -> _warn_if_saturated(ψ, maxdim, "TDVP"), evolved)
+    foreach(ψ -> _warn_if_saturated(ψ, maxdim, "TDVP"), is_real ? evolved : [evolved; backward])
     return P
 end
 
