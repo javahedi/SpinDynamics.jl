@@ -86,6 +86,11 @@ module SpinDynamics
     export thermal_state, thermal_average, thermal_correlation
 
 
+    include("Thermodynamics.jl")
+    using .Thermodynamics
+    export thermodynamics
+
+
     include("TruncatedWigner.jl")
     using .TruncatedWigner
     export dtwa, ctwa, rg_clusters

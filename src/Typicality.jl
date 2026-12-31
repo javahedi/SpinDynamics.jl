@@ -53,7 +53,10 @@ module Typicality
             push!(values, f(ψ))
             push!(logweights, logweight)
         end
+        return _combine(values, logweights)
+    end
 
+    function _combine(values, logweights)
         p = exp.(logweights .- maximum(logweights))
         p ./= sum(p)
         value = sum(p .* values)
@@ -119,6 +122,66 @@ module Typicality
     )
         starts = _random_vectors(model, samples, rng)
         return _average(ψ -> f(ψ, model), model, Float64(β), starts; kry_m, tol)
+    end
+
+
+    # Orthonormal Lanczos vectors that start with r/|r|, and the tridiagonal matrix. All
+    # vectors are kept orthogonal explicitly.
+    function _krylov_basis(model, r, m)
+        V = [r ./ norm(r)]
+        a, b = Float64[], Float64[]
+        while true
+            w = apply_H!(similar(V[1]), V[end], model)
+            push!(a, real(dot(V[end], w)))
+            length(V) == m && break
+            for _ in 1:2, v in V
+                axpy!(-dot(v, w), v, w)
+            end
+            scale = norm(w)
+            scale <= 1e-10 * max(1, maximum(abs, a)) && break
+            push!(b, scale)
+            push!(V, rdiv!(w, scale))
+        end
+        return V, SymTridiagonal(a, b)
+    end
+
+    """
+        thermal_average(f, model, βs::AbstractVector; samples=10,
+                        rng=Random.default_rng(), lanc_m=100)
+
+    Return the thermal average at every inverse temperature in `βs`. `value` and `error` are
+    vectors with one element per temperature.
+
+    This is the low-temperature Lanczos method: the same `lanc_m` Lanczos vectors give
+    `exp(-βH/2)|r⟩` for all temperatures, so a long list costs little more than one
+    temperature, apart from the calls of `f`. All `lanc_m` vectors are in memory. Compare
+    two values of `lanc_m` to check the convergence, which is slowest at low temperature.
+    """
+    function thermal_average(
+        f, model::SpinModel.Model, βs::AbstractVector{<:Real};
+        samples::Int=10, rng::AbstractRNG=Random.default_rng(), lanc_m::Int=100,
+    )
+        lanc_m >= 1 || throw(ArgumentError("lanc_m must be at least 1"))
+        foreach(β -> _check(model, Float64(β)), βs)
+        values = [Any[] for _ in βs]
+        logweights = [Float64[] for _ in βs]
+        for r in _random_vectors(model, samples, rng)
+            V, T = _krylov_basis(model, r, min(lanc_m, length(r)))
+            F = eigen(T)
+            for (i, β) in enumerate(βs)
+                E0 = β >= 0 ? F.values[1] : F.values[end]
+                c = F.vectors * (exp.(-β / 2 .* (F.values .- E0)) .* F.vectors[1, :])
+                weight = norm(c)
+                ψ = zero(r)
+                for (ck, v) in zip(c, V)
+                    axpy!(ck / weight, v, ψ)
+                end
+                push!(values[i], f(ψ, model))
+                push!(logweights[i], 2 * log(weight * norm(r)) - β * E0)
+            end
+        end
+        averages = map(_combine, values, logweights)
+        return (; value=[a.value for a in averages], error=[a.error for a in averages])
     end
 
 
