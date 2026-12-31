@@ -29,6 +29,7 @@ HoneycombLattice
 
 ```@docs
 groundstate
+lanczos_groundstate
 lanczos_extremal
 lanczos_tridiag
 estimate_energy_bounds
@@ -55,6 +56,7 @@ rate_function
 ```@docs
 structure_factor
 create_spin_operator
+apply_H!
 apply_rescaled_H!
 ```
 

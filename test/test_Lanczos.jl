@@ -189,3 +189,15 @@ end
     v = randn(ComplexF64, length(model.states))
     @test (@allocated lanczos_tridiag(apply_H!, model, v; lanc_m=60)) < 20 * vector
 end
+
+
+@testset "Lowest eigenpair of small matrices" begin
+    # The largest eigenvalue by magnitude can be the lowest or the highest one.
+    for α in ([0.2], [-0.4, -0.1], [0.4, 0.1], [0.3, -0.2, 0.5]), β in (0.35,)
+        βs = fill(β, length(α) - 1)
+        E, y = SpinDynamics.Lanczos._lowest_eigenpair(α, βs)
+        T = SymTridiagonal(α, βs)
+        @test E ≈ minimum(eigvals(Matrix(T)))
+        @test T * y ≈ E * y
+    end
+end
