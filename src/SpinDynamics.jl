@@ -100,5 +100,10 @@ module SpinDynamics
        dynamical_structure_factor
 
 
+    include("Loschmidt.jl")
+    using .Loschmidt
+    export loschmidt_echo, rate_function
+
+
 
 end

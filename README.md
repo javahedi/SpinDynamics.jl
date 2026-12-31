@@ -25,6 +25,7 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 - Lanczos ground-state calculations
 - Krylov and Chebyshev real-time evolution
 - Time-dependent Hamiltonians: ramps, and Floquet drives with quasienergies
+- Loschmidt echo and dynamical quantum phase transitions
 - Static spin structure factors `S(q)`, in one and two dimensions
 - Dynamical structure factors `S(q, ω)` using Lanczos or KPM, longitudinal (`SᶻSᶻ`) and transverse (`S⁺S⁻`, `S⁻S⁺`)
 - Entanglement entropy (von Neumann and Rényi) of any set of sites
@@ -125,6 +126,7 @@ Runnable scripts are kept in [`examples/`](examples/):
 - [`example_entanglement.jl`](examples/example_entanglement.jl): entanglement entropy
 - [`example_ramp.jl`](examples/example_ramp.jl): ramp through a phase transition
 - [`example_kibble_zurek.jl`](examples/example_kibble_zurek.jl): Kibble–Zurek scaling in the transverse-field Ising chain
+- [`example_dqpt.jl`](examples/example_dqpt.jl): dynamical quantum phase transitions after a quench
 - [`example_floquet.jl`](examples/example_floquet.jl): heating and quasienergies under periodic driving
 - [`example_mps.jl`](examples/example_mps.jl): TDVP with ITensorMPS.jl
 - [`example_mpsSqw.jl`](examples/example_mpsSqw.jl): `S(q, ω)` of a 100-site chain with ITensorMPS.jl
@@ -145,6 +147,7 @@ The plotting dependencies used by these scripts are isolated in `examples/Projec
 | Real-time evolution | `time_evolve` |
 | Time-dependent model | `DrivenModel`, or `XXZChain` with functions of time |
 | Periodic driving | `stroboscopic`, `floquet_spectrum`, `floquet_operator` |
+| Return probability after a quench | `loschmidt_echo`, `rate_function` |
 | Static structure factor | `structure_factor` |
 | Dynamical structure factor | `dynamical_structure_factor` |
 | Entanglement entropy | `entanglement_entropy` |

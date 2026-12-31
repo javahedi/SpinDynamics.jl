@@ -43,6 +43,13 @@ krylov_time_evolve!
 chebyshev_time_evolve
 ```
 
+## Loschmidt echo
+
+```@docs
+loschmidt_echo
+rate_function
+```
+
 ## Observables and operators
 
 ```@docs

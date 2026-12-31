@@ -13,6 +13,7 @@ It provides tools for constructing spin models, computing ground states, perform
 - Krylov time evolution
 - Chebyshev time evolution
 - Time-dependent Hamiltonians: ramps, and Floquet drives with quasienergies
+- Loschmidt echo and dynamical quantum phase transitions
 - Static structure factors, in one and two dimensions
 - Dynamical structure factors using Lanczos
 - Dynamical structure factors using the Kernel Polynomial Method (KPM)
@@ -46,6 +47,7 @@ Pages = [
     "time_evolution.md",
     "driven.md",
     "kibble_zurek.md",
+    "dqpt.md",
     "spectroscopy.md",
     "mps.md",
     "mps_sqw.md",
