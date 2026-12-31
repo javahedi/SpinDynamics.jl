@@ -20,6 +20,7 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 
 - Spin-1/2 models in the full Hilbert space or fixed-`nup` sectors
 - Chains, ladders, and square, triangular and honeycomb lattices, or any list of bonds
+- Longitudinal and transverse fields, uniform or site-dependent
 - Matrix-free Hamiltonian application
 - Lanczos ground-state calculations
 - Krylov and Chebyshev real-time evolution
@@ -123,6 +124,7 @@ Runnable scripts are kept in [`examples/`](examples/):
 - [`example_lattices.jl`](examples/example_lattices.jl): structure factors of a ladder and 2D lattices
 - [`example_entanglement.jl`](examples/example_entanglement.jl): entanglement entropy
 - [`example_ramp.jl`](examples/example_ramp.jl): ramp through a phase transition
+- [`example_kibble_zurek.jl`](examples/example_kibble_zurek.jl): Kibble–Zurek scaling in the transverse-field Ising chain
 - [`example_floquet.jl`](examples/example_floquet.jl): heating and quasienergies under periodic driving
 - [`example_mps.jl`](examples/example_mps.jl): TDVP with ITensorMPS.jl
 - [`example_mpsSqw.jl`](examples/example_mpsSqw.jl): `S(q, ω)` of a 100-site chain with ITensorMPS.jl

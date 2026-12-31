@@ -26,7 +26,7 @@ staggered = build_model(12; nup = 6, onsite_field = [(-1.0)^i for i in 1:12])
 H = DrivenModel(chain, (t -> cos(4t)) => staggered)
 ```
 
-The parentheses around `t -> cos(4t)` are needed. All terms must have the same `L` and `nup`. As in all models of this package, fields point along `z`, so the drive conserves the magnetization.
+The parentheses around `t -> cos(4t)` are needed. All terms must have the same `L` and `nup`. A drive along `x` works in the same way, with `hx` or `transverse_field` and without `nup`; see [Transverse field and the Kibble–Zurek mechanism](kibble_zurek.md).
 
 ## Accuracy
 

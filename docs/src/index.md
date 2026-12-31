@@ -7,6 +7,7 @@ It provides tools for constructing spin models, computing ground states, perform
 ## Features
 
 - XXZ models on chains, ladders, and square, triangular and honeycomb lattices
+- Longitudinal and transverse fields
 - Matrix-free Hamiltonian application
 - Lanczos ground-state calculations
 - Krylov time evolution
@@ -44,6 +45,7 @@ println("Ground-state energy: ", E0)
 Pages = [
     "time_evolution.md",
     "driven.md",
+    "kibble_zurek.md",
     "spectroscopy.md",
     "mps.md",
     "mps_sqw.md",
