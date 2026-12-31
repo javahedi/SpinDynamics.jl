@@ -13,21 +13,29 @@ module SpinModel
         onsite_field::Vector{Float64}                  # local fields
         zz_list::Vector{Tuple{Int,Int,Float64}}       # SzSz couplings
         positions::Matrix{Float64}                     # one column per site
+        transverse_field::Vector{Float64}              # local fields along x
     end
 
     # Without positions, the sites form a chain at 0, 1, ..., L-1.
-    Model(L, nup, mode, states, idxmap, hopping_list, onsite_field, zz_list) =
+    Model(L, nup, mode, states, idxmap, hopping_list, onsite_field, zz_list,
+          positions=_chain_positions(L)) =
         Model(L, nup, mode, states, idxmap, hopping_list, onsite_field, zz_list,
-              _chain_positions(L))
+              positions, zeros(L))
 
     _chain_positions(L) = reshape(collect(0.0:(L - 1)), 1, L)
 
     """
         build_model(L; nup=nothing, hopping=[], onsite_field=zeros(L), zz=[], basis=true,
-                positions=0:L-1)
+                positions=0:L-1, transverse_field=zeros(L))
 
     Create a spin model with given parameters. If `nup` is provided,
-    the basis is restricted to that Sᶻ sector.
+    the basis is restricted to that Sᶻ sector. The Hamiltonian is
+
+        H = Σ J (S⁺ᵢS⁻ⱼ + S⁻ᵢS⁺ⱼ) + Σ Jz SᶻᵢSᶻⱼ + Σᵢ hᵢ Sᶻᵢ + Σᵢ hˣᵢ Sˣᵢ
+
+    with the bonds `(i, j, J)` in `hopping`, the bonds `(i, j, Jz)` in `zz`, the fields `h`
+    in `onsite_field` and `hˣ` in `transverse_field`. A transverse field does not conserve
+    the magnetization, so it cannot be combined with `nup`.
 
     With `basis=false` the many-body basis is not constructed, so `L` can be large.
     Such a model only works with the matrix-product-state methods that become
@@ -40,8 +48,16 @@ module SpinModel
     function build_model(L::Int; 
                         nup::Union{Nothing,Int}=nothing, 
                         hopping=[], onsite_field=zeros(L), zz=[],
-                        basis::Bool=true, positions=_chain_positions(L))
+                        basis::Bool=true, positions=_chain_positions(L),
+                        transverse_field=zeros(L))
         r = _position_matrix(positions, L)
+        length(transverse_field) == L || throw(ArgumentError(
+            "got $(length(transverse_field)) transverse fields for $L sites"
+        ))
+        isnothing(nup) || all(iszero, transverse_field) || throw(ArgumentError(
+            "a transverse field does not conserve the magnetization; build the model " *
+            "without `nup`"
+        ))
         if !basis
             L >= 1 || throw(ArgumentError("L must be at least 1"))
             isnothing(nup) || 0 <= nup <= L ||
@@ -59,7 +75,8 @@ module SpinModel
         return Model(L, nup, mode, states, idxmap,
                     [(i,j,J) for (i,j,J) in hopping],
                     Vector{Float64}(onsite_field),
-                    [(i,j,Jz) for (i,j,Jz) in zz], r)
+                    [(i,j,Jz) for (i,j,Jz) in zz], r,
+                    Vector{Float64}(transverse_field))
     end
 
     _position_matrix(r::AbstractVector{<:Real}, L) = _position_matrix(reshape(r, 1, :), L)
@@ -146,6 +163,7 @@ module SpinModel
         zz::Matrix{Float64}
         onsite_field::Matrix{Float64}
         positions::Matrix{Float64}
+        transverse_field::Matrix{Float64}
     end
 
     function DrivenModel(H0::Model, drives::Pair...)
@@ -165,6 +183,7 @@ module SpinModel
             H0.L, H0.nup, H0.mode, H0.states, H0.idxmap, Any[f for (f, _) in drives],
             hopping_bonds, hopping, zz_bonds, zz,
             reduce(hcat, [m.onsite_field for m in models]), H0.positions,
+            reduce(hcat, [m.transverse_field for m in models]),
         )
     end
 
@@ -203,7 +222,8 @@ module SpinModel
         return Model(H.L, H.nup, H.mode, H.states, H.idxmap,
                      bonds(H.hopping_bonds, H.hopping * weights),
                      H.onsite_field * weights,
-                     bonds(H.zz_bonds, H.zz * weights), H.positions)
+                     bonds(H.zz_bonds, H.zz * weights), H.positions,
+                     H.transverse_field * weights)
     end
 
     (H::DrivenModel)(t::Real) = weighted_model(H, drive_weights(H, t))
@@ -219,11 +239,11 @@ module SpinModel
 
 
     """
-        XXZChain(L; Jxy=1.0, Jz=1.0, hz=0.0, nup=nothing, boundary=:open, basis=true)
+        XXZChain(L; Jxy=1.0, Jz=1.0, hz=0.0, hx=0.0, nup=nothing, boundary=:open, basis=true)
 
     Construct a nearest-neighbor spin-1/2 XXZ chain.
 
-    `Jxy`, `Jz` and `hz` can also be functions of time, for example
+    `Jxy`, `Jz`, `hz` and `hx` can also be functions of time, for example
     `Jz = t -> 1 + 0.5cos(3t)`. The result is then a [`DrivenModel`](@ref) instead of a
     `Model`.
 
@@ -232,28 +252,39 @@ module SpinModel
     - `Jxy`: XY exchange coupling.
     - `Jz`: Ising coupling.
     - `hz`: Uniform longitudinal field.
+    - `hx`: Uniform transverse field. It does not conserve the magnetization, so it cannot
+      be combined with `nup`.
     - `nup`: Number of up spins. If `nothing`, use the full Hilbert space.
     - `boundary`: `:open` or `:periodic`.
     - `basis`: Whether to construct the many-body basis. Use `false` for long chains
       treated with matrix product states (see [`build_model`](@ref)).
+
+    # Example
+    ```julia
+    # Ferromagnetic Ising chain at its critical point, hx = |Jz| / 2
+    model = XXZChain(12; Jxy=0.0, Jz=-1.0, hx=0.5, boundary=:periodic)
+    ```
     """
     function XXZChain(
         L::Int;
         Jxy::Union{Real,Function}=1.0,
         Jz::Union{Real,Function}=1.0,
         hz::Union{Real,Function}=0.0,
+        hx::Union{Real,Function}=0.0,
         nup::Union{Nothing,Int}=nothing,
         boundary::Symbol=:open,
         basis::Bool=true,
     )
-        if !(Jxy isa Real && Jz isa Real && hz isa Real)
-            chain(Jxy, Jz, hz) = XXZChain(L; Jxy, Jz, hz, nup, boundary, basis)
+        if !(Jxy isa Real && Jz isa Real && hz isa Real && hx isa Real)
+            chain(Jxy, Jz, hz, hx) = XXZChain(L; Jxy, Jz, hz, hx, nup, boundary, basis)
             static(J) = J isa Real ? J : 0.0
             drives = Pair[]
-            Jxy isa Real || push!(drives, Jxy => chain(1.0, 0.0, 0.0))
-            Jz isa Real || push!(drives, Jz => chain(0.0, 1.0, 0.0))
-            hz isa Real || push!(drives, hz => chain(0.0, 0.0, 1.0))
-            return DrivenModel(chain(static(Jxy), static(Jz), static(hz)), drives...)
+            Jxy isa Real || push!(drives, Jxy => chain(1.0, 0.0, 0.0, 0.0))
+            Jz isa Real || push!(drives, Jz => chain(0.0, 1.0, 0.0, 0.0))
+            hz isa Real || push!(drives, hz => chain(0.0, 0.0, 1.0, 0.0))
+            hx isa Real || push!(drives, hx => chain(0.0, 0.0, 0.0, 1.0))
+            H0 = chain(static(Jxy), static(Jz), static(hz), static(hx))
+            return DrivenModel(H0, drives...)
         end
 
         hopping = [(i, i + 1, Float64(Jxy) / 2 )  for i in 1:(L - 1)]
@@ -273,6 +304,7 @@ module SpinModel
             nup=nup,
             hopping=hopping,
             onsite_field=fill(Float64(hz), L),
+            transverse_field=fill(Float64(hx), L),
             zz=zz,
             basis=basis,
         )

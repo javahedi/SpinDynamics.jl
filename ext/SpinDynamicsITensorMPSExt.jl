@@ -31,6 +31,10 @@ function ITensorMPS.OpSum(model::Model)
     for (i, h) in enumerate(model.onsite_field)
         os += (h, "Sz", i)
     end
+    # Sˣ does not exist for sites that conserve Sᶻ, so leave out zeros.
+    for (i, h) in enumerate(model.transverse_field)
+        iszero(h) || (os += (h, "Sx", i))
+    end
     return os
 end
 

@@ -113,7 +113,9 @@ module TruncatedWigner
         fill!(B, 0)
         _add_bond_fields!(B, s, sys.model.hopping_list, sys.model.zz_list)
         @inbounds for i in axes(s, 2)
-            Bx, By, Bz = B[1, i], B[2, i], B[3, i] + sys.model.onsite_field[i]
+            Bx = B[1, i] + sys.model.transverse_field[i]
+            By = B[2, i]
+            Bz = B[3, i] + sys.model.onsite_field[i]
             x, y, z = s[1, i], s[2, i], s[3, i]
             ds[1, i] = By * z - Bz * y
             ds[2, i] = Bz * x - Bx * z
@@ -170,6 +172,7 @@ module TruncatedWigner
             at(i) = i - first + 1
             for i in sites
                 H .+= model.onsite_field[i] .* S[3, at(i)]
+                H .+= model.transverse_field[i] .* S[1, at(i)]
             end
             for (i, j, J) in model.hopping_list
                 i in sites && j in sites || continue
@@ -302,7 +305,8 @@ module TruncatedWigner
     # Largest frequency in the motion of a spin, or of a cluster of spins
     function _max_frequency(sys::SpinSystem)
         m = sys.model
-        return maximum(abs.(m.onsite_field) .+ _bond_rates(m.L, m.hopping_list, m.zz_list))
+        return maximum(hypot.(m.onsite_field, m.transverse_field) .+
+                       _bond_rates(m.L, m.hopping_list, m.zz_list))
     end
 
     function _max_frequency(sys::ClusterSystem)

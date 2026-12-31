@@ -21,6 +21,7 @@ julia --project=examples --threads=auto examples/example_thermal.jl
 | `example_lattices.jl` | `S(q, ω)` of a ladder and a square lattice, `S(q)` of a triangular lattice |
 | `example_entanglement.jl` | entanglement entropy of ground states and after a quench |
 | `example_ramp.jl` | ramp of `Jz` through a phase transition |
+| `example_kibble_zurek.jl` | defects after a ramp of the transverse-field Ising chain, with ITensorMPS, about 4 minutes |
 | `example_floquet.jl` | heating and quasienergies under periodic driving |
 | `example_mps.jl` | domain wall in a 40-site chain with TDVP (ITensorMPS) |
 | `example_mpsSqw.jl` | `S(q, ω)` of a 100-site chain with TDVP (ITensorMPS), about 40 minutes |

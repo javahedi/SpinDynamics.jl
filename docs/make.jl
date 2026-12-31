@@ -12,6 +12,7 @@ makedocs(
         "Home" => "index.md",
         "Time evolution" => "time_evolution.md",
         "Ramps and Floquet driving" => "driven.md",
+        "Transverse field and Kibble–Zurek" => "kibble_zurek.md",
         "Spectroscopy" => "spectroscopy.md",
         "Entanglement" => "entanglement.md",
         "Matrix product states" => "mps.md",

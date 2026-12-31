@@ -219,6 +219,9 @@ module Hamiltonian
 
         @assert length(out) == N
 
+        # Only a model with the full basis can have a transverse field.
+        flips = findall(!iszero, model.transverse_field)
+
         Threads.@threads for idx in 1:N
             state = model.mode === :full ? UInt64(idx - 1) : model.states[idx]
 
@@ -264,6 +267,12 @@ module Hamiltonian
                         end
                     end
                 end
+            end
+
+            # Transverse field: hx Sˣ flips one spin
+            for i in flips
+                new_idx = Int(state ⊻ (UInt64(1) << (i - 1))) + 1
+                @inbounds value += T(model.transverse_field[i] / 2) * ψ[new_idx]
             end
 
             @inbounds out[idx] = value
