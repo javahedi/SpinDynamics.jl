@@ -10,6 +10,7 @@ It provides tools for constructing spin models, computing ground states, perform
 - Longitudinal and transverse fields
 - Matrix-free Hamiltonian application
 - Lanczos ground-state calculations
+- Momentum, reflection and spin-flip sectors, for exact calculations with 36 spins and more
 - Krylov time evolution
 - Chebyshev time evolution
 - Time-dependent Hamiltonians: ramps, and Floquet drives with quasienergies
@@ -49,6 +50,7 @@ Pages = [
     "kibble_zurek.md",
     "dqpt.md",
     "spectroscopy.md",
+    "large_systems.md",
     "mps.md",
     "mps_sqw.md",
     "thermal.md",

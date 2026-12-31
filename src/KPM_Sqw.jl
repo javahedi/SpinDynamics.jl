@@ -5,6 +5,7 @@ module KPM_Sqw
     using ..SpinModel
     using ..Hamiltonian
     using ..Lanczos
+    using ..Symmetries
 
 
     export kpm_sqw
@@ -24,7 +25,7 @@ module KPM_Sqw
     Estimate the rescaling parameters a,b to map H to Ḣ = (H - b)/a in [-1,1].
     Uses Lanczos to estimate the extremal eigenvalues of H.
     """
-   function get_rescaling_params(apply_H!, model::SpinModel.Model; lanc_m::Int=80)
+   function get_rescaling_params(apply_H!, model::SpinModel.AbstractModel; lanc_m::Int=80)
         E_min, E_max = estimate_energy_bounds(apply_H!, model; lanc_m=lanc_m)
         return _rescaling_from_bounds(E_min, E_max)
     end
@@ -36,7 +37,7 @@ module KPM_Sqw
    function kpm_sw(
             phi::AbstractVector{ComplexF64},
             apply_H!,
-            model::SpinModel.Model,
+            model::SpinModel.AbstractModel,
             ω_range::AbstractVector{Float64};
             a::Float64,
             b::Float64,
@@ -262,6 +263,30 @@ module KPM_Sqw
         return Smat
     end
 
+
+    # One momentum after the other, because each one has its own sector and uses all threads.
+    # The energy bounds are estimated for each sector, unless `a` and `b` are given.
+    function kpm_sqw(ψ0::AbstractVector{<:Number}, sym::SymmetricModel,
+                     q_list::AbstractVector, ω_range::AbstractVector{Float64};
+                     a::Union{Nothing,Float64}=nothing, b::Union{Nothing,Float64}=nothing,
+                     kpm_m::Int=200, kernel::Symbol=:jackson, component::Symbol=:zz)
+        q_list = SpinModel.momentum_list(sym.model, q_list)
+        E0 = real(dot(ψ0, apply_H!(similar(ψ0), ψ0, sym)))
+
+        S = zeros(length(q_list), length(ω_range))
+        for (iq, q) in enumerate(q_list)
+            excited = Symmetries.excite(sym, ψ0, q, component)
+            isnothing(excited) && continue
+            target, ϕ = excited
+            weight = sum(abs2, ϕ)
+            weight < 1e-20 && continue
+            ϕ ./= sqrt(weight)
+            aq, bq = isnothing(a) || isnothing(b) ? get_rescaling_params(apply_H!, target) : (a, b)
+            S[iq, :] = weight .* kpm_sw(ϕ, apply_H!, target, ω_range;
+                                        kpm_m, a=aq, b=bq, E0, kernel)
+        end
+        return S
+    end
 
 end # module
 

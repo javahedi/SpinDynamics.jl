@@ -15,6 +15,7 @@ makedocs(
         "Transverse field and Kibble–Zurek" => "kibble_zurek.md",
         "Dynamical quantum phase transitions" => "dqpt.md",
         "Spectroscopy" => "spectroscopy.md",
+        "Large exact calculations" => "large_systems.md",
         "Entanglement" => "entanglement.md",
         "Matrix product states" => "mps.md",
         "S(q, ω) with matrix product states" => "mps_sqw.md",

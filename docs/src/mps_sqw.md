@@ -1,6 +1,6 @@
 # S(q, ω) with matrix product states
 
-`S(q, ω)` is what inelastic neutron scattering measures: how strongly the spins absorb momentum `q` and energy `ω`. Exact methods reach about 20 sites. With matrix product states, SpinDynamics.jl computes it for chains of around 100 sites and for narrow ladders.
+`S(q, ω)` is what inelastic neutron scattering measures: how strongly the spins absorb momentum `q` and energy `ω`. Exact methods reach about 20 sites, or [about 36 with symmetries](large_systems.md). With matrix product states, SpinDynamics.jl computes it for chains of around 100 sites and for narrow ladders.
 
 ```julia
 using SpinDynamics, ITensorMPS

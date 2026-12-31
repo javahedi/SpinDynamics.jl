@@ -26,7 +26,9 @@ module Loschmidt
     compare systems of different size and to see dynamical quantum phase transitions.
 
     The remaining keywords are those of [`time_evolve`](@ref). `model` can also be a
-    [`DrivenModel`](@ref), which starts at `t = 0`.
+    [`DrivenModel`](@ref), which starts at `t = 0`, or a `SymmetricModel`. In the latter
+    case, `ψ0` must be a state of the same sector. It can come from another model with the same
+    `L`, `nup` and symmetries.
 
     With `using ITensorMPS`, `ψ0` and the `targets` can also be `MPS` with real tensors, and
     `model` a `Model`. The states then only have to be evolved up to half of the last time.
@@ -41,7 +43,7 @@ module Loschmidt
     ```
     """
     function loschmidt_echo(
-        model::Union{SpinModel.Model,SpinModel.DrivenModel},
+        model::Union{SpinModel.AbstractModel,SpinModel.DrivenModel},
         ψ0::AbstractVector{<:Number},
         times::AbstractVector{<:Real};
         targets=(ψ0,),
@@ -64,7 +66,7 @@ module Loschmidt
         end
     end
 
-    _advance(model::SpinModel.Model, ψ, t1, t2; kwargs...) =
+    _advance(model::SpinModel.AbstractModel, ψ, t1, t2; kwargs...) =
         time_evolve(model, ψ, t2 - t1; kwargs...)
     _advance(H::SpinModel.DrivenModel, ψ, t1, t2; kwargs...) =
         time_evolve(H, ψ, (t1, t2); kwargs...)

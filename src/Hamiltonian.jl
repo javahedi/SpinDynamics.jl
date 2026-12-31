@@ -299,7 +299,7 @@ module Hamiltonian
     Returns `out`.
     """
     function apply_rescaled_H!(out::AbstractVector{T}, ψ::AbstractVector{T},
-                            applyH!, model::SpinModel.Model, 
+                            applyH!, model::SpinModel.AbstractModel, 
                             a::Float64, b::Float64) where T<:Number
         @assert length(out) == length(ψ)
         

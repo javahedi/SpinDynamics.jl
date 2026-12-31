@@ -4,7 +4,14 @@ module SpinModel
     using ..Basis
     using ..Basis: BasisIndex
 
-    mutable struct Model
+    # Models that have a many-body basis: `Model`, and `SymmetricModel` in Symmetries.jl
+    abstract type AbstractModel end
+
+    # Number of basis states, and the number type of H in that basis
+    function dimension end
+    function scalartype end
+
+    mutable struct Model <: AbstractModel
         L::Int                      # number of spins
         nup::Union{Nothing,Int}     # nothing = full, Int = sector
         mode::Symbol                 # :full or :sector
@@ -15,6 +22,17 @@ module SpinModel
         zz_list::Vector{Tuple{Int,Int,Float64}}       # SzSz couplings
         positions::Matrix{Float64}                     # one column per site
         transverse_field::Vector{Float64}              # local fields along x
+    end
+
+    dimension(model::Model) = length(model.states)
+    scalartype(::Model) = Float64
+
+    # Fill a vector with the coefficients of a state whose amplitudes ⟨s|ψ⟩ are f(s).
+    function fill_state!(ψ, model::Model, f)
+        Threads.@threads for i in eachindex(ψ, model.states)
+            ψ[i] = f(model.states[i])
+        end
+        return ψ
     end
 
     # Without positions, the sites form a chain at 0, 1, ..., L-1.

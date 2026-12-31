@@ -79,7 +79,7 @@ module Chebyshev
     - ψ_t (complex vector) containing the time-evolved state.
     """
     function chebyshev_time_evolve(ψ0::AbstractVector{T}, dt::Float64,
-                                applyH!, model::SpinModel.Model; cheb_n::Int=100,
+                                applyH!, model::SpinModel.AbstractModel; cheb_n::Int=100,
                                 Ebounds::Tuple{Float64,Float64}=(-1.0,1.0),
                                 workspace=nothing, tol::Float64=1e-10,
                                 max_steps::Int=100_000) where T<:Number

@@ -55,6 +55,14 @@ E0, ψ0 = groundstate(model)
 S = dynamical_structure_factor(model, ψ0, [(π, 0), (π, π)], ω)
 ```
 
+Symmetries reduce the basis, so that exact calculations reach [36 spins and more](https://javahedi.github.io/SpinDynamics.jl/dev/large_systems/):
+
+```julia
+model = XXZChain(32; nup=16, boundary=:periodic, basis=false)
+sector = SymmetricModel(model; momentum=0, reflection=1, spinflip=1)
+E0, ψ0 = groundstate(sector)
+```
+
 For chains too long for exact methods, add [ITensorMPS.jl](https://github.com/ITensor/ITensorMPS.jl) and build the model without its many-body basis:
 
 ```julia
@@ -71,6 +79,7 @@ E0, ψ0 = groundstate(model; method=:dmrg)
 | Task | Functions | Methods |
 | --- | --- | --- |
 | Build a model | `XXZChain`, `XXZModel`, `DrivenModel` | full Hilbert space or fixed `nup` |
+| [Large exact calculations](https://javahedi.github.io/SpinDynamics.jl/dev/large_systems/) | `SymmetricModel` | momentum, reflection, spin-flip and other symmetry sectors |
 | [Ground states](https://javahedi.github.io/SpinDynamics.jl/dev/mps/) | `groundstate` | Lanczos, DMRG |
 | [Time evolution](https://javahedi.github.io/SpinDynamics.jl/dev/time_evolution/) | `time_evolve` | Krylov, Chebyshev, TDVP |
 | [Ramps and Floquet driving](https://javahedi.github.io/SpinDynamics.jl/dev/driven/) | `stroboscopic`, `floquet_spectrum`, `floquet_operator` | exact |
