@@ -28,7 +28,10 @@ function _dmrg_groundstate end
 Compute the ground-state energy and wavefunction.
 
 Currently supported methods:
-- `:lanczos`: exact; returns a vector.
+- `:lanczos`: exact; returns a vector. `lanc_m=100` is the largest number of steps; the
+  iteration stops earlier once the residual is below `tol=1e-12`. Only three vectors are
+  in memory. With `vector=false`, only the energy is computed, in half the time, and the
+  state is returned as `nothing`.
 - `:dmrg`: density-matrix renormalization group; returns an `ITensorMPS.MPS`.
   Requires `using ITensorMPS`.
 

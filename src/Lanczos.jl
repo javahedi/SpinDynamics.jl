@@ -84,104 +84,77 @@ module Lanczos
     end
 
 
+    # w ← Hv - β w, which saves the third vector of the Lanczos recursion if `applyH!`
+    # can accumulate.
+    _recursion!(w, applyH!::typeof(apply_H!), v, model, β) = applyH!(w, v, model; β=-β)
+    function _recursion!(w, applyH!, v, model, β)
+        old = copy(w)
+        applyH!(w, v, model)
+        axpy!(-β, old, w)
+        return w
+    end
+
+    """
+        lanczos_groundstate(applyH!, model; lanc_m=100, tol=1e-12, vector=true,
+                            rng=Random.default_rng())
+
+    Return the ground-state energy and the ground state.
+
+    The iteration stops after `lanc_m` steps, or earlier once the estimated residual
+    `|Hψ - Eψ|` is below `tol * max(1, |E|)`.
+
+    Only three vectors are in memory. The Lanczos vectors are therefore not stored but
+    computed a second time to build the state. With `vector=false`, this second pass is
+    skipped, two vectors are enough, and `nothing` is returned in place of the state.
+    """
     function lanczos_groundstate(
                 applyH!,
                 model::SpinModel.Model;
                 lanc_m::Int=100,
                 tol::Float64=1e-12,
-                orthogonalize_tol::Float64=1e-10,
+                vector::Bool=true,
                 rng::AbstractRNG=Random.default_rng(),
             )
-    
+        lanc_m >= 1 || throw(ArgumentError("lanc_m must be at least 1"))
         N = length(model.states)
         m = min(lanc_m, N)
+        α, β = Float64[], Float64[]
+        E, y = 0.0, [1.0]
 
-        ψ0 = randn(rng, Float64, N)
-        ψ0 ./= norm(ψ0)
-
-        α = zeros(Float64, m)
-        β = zeros(Float64, m-1)
-        V = Matrix{Float64}(undef, N, m)
-        V[:,1] = ψ0
-
-        w = similar(ψ0)
-        
-        m_actual = m
-
+        seed = rand(rng, UInt64)        # to create the same starting vector twice
+        v = normalize!(randn(Xoshiro(seed), Float64, N))
+        w = zeros(Float64, N)
         for j in 1:m
-            vj = view(V, :, j)
-            applyH!(w, vj, model)
+            _recursion!(w, applyH!, v, model, j == 1 ? 0.0 : β[j-1])
+            push!(α, dot(v, w))
+            axpy!(-α[j], v, w)
+            b = norm(w)
 
-            # Full reorthogonalization for better stability
-            if j > 1
-                for k in 1:j-1
-                    vk = view(V, :, k)
-                    coeff = dot(vk, w)
-                    w .-= coeff .* vk
-                end
-            end
+            values, vectors = eigen(SymTridiagonal(α, β), 1:1)
+            E, y = values[1], vectors[:, 1]
+            (j == m || b * abs(y[j]) <= tol * max(1, abs(E))) && break
 
-            α[j] = real(dot(vj, w))
-
-            if j == 1
-                w .= w .- α[j] .* vj
-            else
-                w .= w .- α[j] .* vj .- β[j-1] .* view(V, :, j-1)
-            end
-
-            if j < m
-                β[j] = norm(w)
-                
-                # Check for breakdown and numerical stability
-                if β[j] < tol
-                    m_actual = j
-                    break
-                end
-                
-                # Additional orthogonalization check
-                for k in 1:j
-                    vk = view(V, :, k)
-                    overlap = abs(dot(vk, w/β[j]))
-                    if overlap > orthogonalize_tol
-                        w .-= dot(vk, w) .* vk
-                        β[j] = norm(w)
-                        if β[j] < tol
-                            m_actual = j
-                            break
-                        end
-                    end
-                end
-                
-                V[:,j+1] = w / β[j]
-            end
+            push!(β, b)
+            rdiv!(w, b)
+            v, w = w, v
         end
+        vector || return E, nothing
 
-        # Use actual dimension reached
-        α_actual = α[1:m_actual]
-        β_actual = β[1:min(m_actual-1, length(β))]
-        V_actual = V[:, 1:m_actual]
-
-        TR = SymTridiagonal(α_actual, β_actual)
-        evals, evecs = eigen(Hermitian(TR))
-        
-        Emin, idx = findmin(evals)
-        y = evecs[:, idx]
-        
-        ψ_gs = V_actual * y
-        ψ_gs ./= norm(ψ_gs)
-        
-        # Energy residual check for precision
-        Hψ = similar(ψ_gs)
-        applyH!(Hψ, ψ_gs, model)
-        residual = norm(Hψ - Emin * ψ_gs)
-        
-        #@info "Lanczos precision" m_actual residual energy=Emin
-        
-        return Emin, ψ_gs
+        # The same recursion again, now with known coefficients
+        randn!(Xoshiro(seed), v)
+        normalize!(v)
+        fill!(w, 0)
+        ψ = y[1] .* v
+        for j in 1:(length(α) - 1)
+            _recursion!(w, applyH!, v, model, j == 1 ? 0.0 : β[j-1])
+            axpy!(-α[j], v, w)
+            rdiv!(w, β[j])
+            v, w = w, v
+            axpy!(y[j+1], v, ψ)
+        end
+        return E, normalize!(ψ)
     end
 
-
-    
 
      # Lanczos tridiagonalization (real symmetric) starting from v = phi.
     # Returns α (length m), β (length m-1), norm_phi.
@@ -191,55 +164,32 @@ module Lanczos
     Lanczos tridiagonalization of H with starting vector v (not normalized).
     - applyH!(out, ψ, model) must write H*ψ into out
     - v: starting vector (ComplexF64)
-    Returns (α, β, norm_v)
+    Returns (α, β, norm_v). Only two vectors besides `v` are in memory.
     """
     function lanczos_tridiag(applyH!, model::SpinModel.Model, 
                             v::AbstractVector{ComplexF64};
                             lanc_m::Int=100, tol::Float64=1e-12)
 
-        n = length(v)
-        m = min(lanc_m, n)
-        V = Vector{Vector{ComplexF64}}(undef, m)
-        α = zeros(Float64, m)
-        β = zeros(Float64, m-1)
-
-        # workspace
-        w = zeros(ComplexF64, n)
-
+        m = min(lanc_m, length(v))
         normv = norm(v)
         if normv == 0
             error("starting vector has zero norm")
         end
 
-        V[1] = copy(v) / normv
-        m_eff = m
+        α, β = Float64[], Float64[]
+        current = v ./ normv
+        w = zero(current)               # also holds the previous vector
+        for j in 1:m
+            _recursion!(w, applyH!, current, model, j == 1 ? 0.0 : β[j-1])
+            push!(α, real(dot(current, w)))
+            j == m && break
 
-        for j in 1:m-1
-            applyH!(w, V[j], model)               # w = H * V[j]
-            α[j] = real(dot(V[j], w))       # α_j
-
-            # w = w - α_j V[j] - β_{j-1} V[j-1]
-            @. w -= α[j] * V[j]
-            if j > 1
-                @. w -= β[j-1] * V[j-1]
-            end
-
-            β[j] = norm(w)
-            if β[j] < tol
-                m_eff = j
-                break
-            end
-
-            V[j+1] = copy(w / β[j])
-        end
-
-        # last α (if didn't fill last slot)
-        if m_eff == m
-            applyH!(w, V[m], model)
-            α[m] = real(dot(V[m], w))
-        else
-            α = α[1:m_eff]
-            β = β[1:m_eff-1]
+            axpy!(-α[j], current, w)
+            b = norm(w)
+            b < tol && break
+            push!(β, b)
+            rdiv!(w, b)
+            current, w = w, current
         end
 
         return α, β, normv

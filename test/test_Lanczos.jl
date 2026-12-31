@@ -164,3 +164,28 @@ end
 
     @test all(isapprox.(bounds1, bounds2; atol=1e-14))
 end
+
+
+@testset "Ground state without its vector, and early stop" begin
+    model = XXZChain(12; Jz=0.7, nup=6)
+    E0, ψ0 = groundstate(model; lanc_m=300)
+    @test groundstate(model; lanc_m=300, vector=false)[1] ≈ E0 atol=1e-11
+    @test groundstate(model; lanc_m=300, vector=false)[2] === nothing
+    @test norm(apply_H!(similar(ψ0), ψ0, model) - E0 * ψ0) < 1e-10
+
+    # Any function that applies H can be used.
+    custom!(out, ψ, model) = apply_H!(out, ψ, model)
+    @test lanczos_groundstate(custom!, model; lanc_m=300)[1] ≈ E0 atol=1e-11
+end
+
+
+@testset "Lanczos does not store its vectors" begin
+    model = XXZChain(16; nup=8)
+    vector = 8 * length(model.states)
+    groundstate(model; lanc_m=2)
+    lanczos_tridiag(apply_H!, model, ones(ComplexF64, length(model.states)); lanc_m=2)
+
+    @test (@allocated groundstate(model; lanc_m=60)) < 20 * vector
+    v = randn(ComplexF64, length(model.states))
+    @test (@allocated lanczos_tridiag(apply_H!, model, v; lanc_m=60)) < 20 * vector
+end

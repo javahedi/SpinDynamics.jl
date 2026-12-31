@@ -208,10 +208,16 @@ module Hamiltonian
     #     return out
     # end
 
+    """
+        apply_H!(out, ψ, model; β=0)
+
+    Write `Hψ + β * out` into `out`, without storing the matrix `H`.
+    """
     function apply_H!(
         out::AbstractVector{T},
         ψ::AbstractVector{T},
-        model::SpinModel.Model,
+        model::SpinModel.Model;
+        β::Real=0,
     ) where T <: Number
 
         L = model.L
@@ -275,7 +281,7 @@ module Hamiltonian
                 @inbounds value += T(model.transverse_field[i] / 2) * ψ[new_idx]
             end
 
-            @inbounds out[idx] = value
+            @inbounds out[idx] = iszero(β) ? value : value + T(β) * out[idx]
         end
 
         return out

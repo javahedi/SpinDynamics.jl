@@ -2,13 +2,14 @@ module SpinModel
 
     export Model, DrivenModel, build_model, nn_hopping, long_range_hopping, XXZChain, momenta
     using ..Basis
+    using ..Basis: BasisIndex
 
     mutable struct Model
         L::Int                      # number of spins
         nup::Union{Nothing,Int}     # nothing = full, Int = sector
         mode::Symbol                 # :full or :sector
         states::Vector{UInt64}
-        idxmap::Dict{UInt64,Int}
+        idxmap::BasisIndex
         hopping_list::Vector{Tuple{Int,Int,Float64}}   # S⁺S⁻ or XY
         onsite_field::Vector{Float64}                  # local fields
         zz_list::Vector{Tuple{Int,Int,Float64}}       # SzSz couplings
@@ -62,7 +63,7 @@ module SpinModel
             L >= 1 || throw(ArgumentError("L must be at least 1"))
             isnothing(nup) || 0 <= nup <= L ||
                 throw(ArgumentError("nup must satisfy 0 ≤ nup ≤ L"))
-            states, idxmap = UInt64[], Dict{UInt64,Int}()
+            states, idxmap = UInt64[], BasisIndex()
             mode = isnothing(nup) ? :full : :sector
         elseif isnothing(nup)
             states, idxmap = build_full_basis(L)
@@ -154,7 +155,7 @@ module SpinModel
         nup::Union{Nothing,Int}
         mode::Symbol
         states::Vector{UInt64}
-        idxmap::Dict{UInt64,Int}
+        idxmap::BasisIndex
         drives::Vector{Any}
         # Column 1 of each matrix holds H0, column k + 1 holds the k-th drive.
         hopping_bonds::Vector{Tuple{Int,Int}}
