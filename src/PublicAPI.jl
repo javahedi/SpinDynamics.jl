@@ -299,7 +299,8 @@ Currently supported methods:
 - `:dtwa`: the discrete truncated Wigner approximation, for thousands of spins. Only for
   `β=0` and models without fixed `nup`. `samples=1000` by default.
 - `:ctwa`: the same with clusters of neighbouring sites, whose size is `cluster_size=2` by
-  default. See [`dtwa`](@ref) and [`ctwa`](@ref) for `sampling`, `rng` and `dt`.
+  default, or with the given `clusters`. See [`dtwa`](@ref) and [`ctwa`](@ref) for
+  `sampling`, `rng` and `dt`.
 
 Peaks are broadened by a Gaussian of standard deviation `eta`; a smaller `eta` needs a
 longer time evolution. The result has a statistical error, which decreases as
@@ -327,8 +328,8 @@ function dynamical_structure_factor(
         ))
         method === :ctwa &&
             return TruncatedWigner.wigner_sqw(model, q, ω_range; cluster_size=2, kwargs...)
-        haskey(kwargs, :cluster_size) &&
-            throw(ArgumentError("cluster_size needs method=:ctwa"))
+        any(k -> haskey(kwargs, k), (:cluster_size, :clusters)) &&
+            throw(ArgumentError("cluster_size and clusters need method=:ctwa"))
         return TruncatedWigner.wigner_sqw(model, q, ω_range; kwargs...)
     end
     throw(ArgumentError("unsupported thermal structure-factor method: $method"))

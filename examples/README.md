@@ -29,4 +29,5 @@ julia --project=examples --threads=auto examples/example_thermal.jl
 | `example_mpsSqw.jl` | `S(q, ω)` of a 100-site chain with TDVP (ITensorMPS), about 40 minutes |
 | `example_thermal.jl` | energy and `S(q, ω)` at finite temperature |
 | `example_semiclassics.jl` | DTWA and cluster TWA, and a 12 × 12 lattice |
+| `example_disordered.jl` | Quench of a disordered long-range chain: exact, DTWA, and cluster TWA with RG clusters |
 | `example_semiclassicsSqw.jl` | `S(q, ω)` at infinite temperature with DTWA and cluster TWA, and a 32 × 32 lattice |
