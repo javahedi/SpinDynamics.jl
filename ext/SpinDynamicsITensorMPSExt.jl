@@ -206,6 +206,70 @@ function SpinDynamics.time_evolve(
 end
 
 # --------------------------------------------------
+# Loschmidt echo
+# --------------------------------------------------
+_is_real(ψ::MPS) = all(T -> eltype(T) <: Real, ψ)
+
+# H is real and symmetric. For real φ and ψ0 this gives
+#     ⟨φ| exp(-iHt) |ψ0⟩ = ⟨φ(t/2)*|ψ0(t/2)⟩,
+# so evolving to t/2 is enough. It needs much less entanglement, and the overlap is not
+# computed between two almost orthogonal states of which only one was truncated.
+function SpinDynamics.loschmidt_echo(
+    model::Model,
+    ψ0::MPS,
+    times::AbstractVector{<:Real};
+    targets=(ψ0,),
+    method::Symbol=:tdvp,
+    dt::Real=0.05,
+    maxdim=400,
+    cutoff=1e-10,
+    nsite::Int=2,
+    krylov_expand::Bool=_has_long_bonds(model),
+    kwargs...,
+)
+    method === :tdvp || throw(ArgumentError(
+        "unsupported time-evolution method for an MPS: $method; use :tdvp"
+    ))
+    dt > 0 || throw(ArgumentError("dt must be positive"))
+    SpinDynamics.Loschmidt.check_times(times)
+    states = MPS[ψ0]
+    # For each target, the position of its evolved state in `states`
+    index = map(collect(targets)) do φ
+        n = findfirst(ψ -> ψ === φ, states)
+        n === nothing || return n
+        push!(states, φ)
+        return length(states)
+    end
+    for ψ in states
+        _check_length(model, ψ)
+        siteinds(ψ) == siteinds(ψ0) || throw(ArgumentError(
+            "all states must have the same site indices; pass `sites=siteinds(ψ0)` when " *
+            "you create the targets"
+        ))
+        _is_real(ψ) || throw(ArgumentError(
+            "the Loschmidt echo of an MPS needs states with real tensors"
+        ))
+    end
+
+    H = MPO(model, siteinds(ψ0))
+    evolved = copy(states)
+    t = 0.0
+    P = map(times) do tnext
+        τ = (tnext - t) / 2
+        nsteps = ceil(Int, τ / dt - 1e-9)
+        for n in eachindex(evolved), _ in 1:nsteps
+            evolved[n] = _tdvp_step(
+                H, evolved[n], τ / nsteps; maxdim, cutoff, nsite, krylov_expand, kwargs...,
+            )
+        end
+        t = Float64(tnext)
+        sum(n -> abs2(inner(conj.(evolved[n]), evolved[1])), index)
+    end
+    foreach(ψ -> _warn_if_saturated(ψ, maxdim, "TDVP"), evolved)
+    return P
+end
+
+# --------------------------------------------------
 # Observables
 # --------------------------------------------------
 function SpinDynamics.magnetization_per_site(ψ::MPS, model::Model)
