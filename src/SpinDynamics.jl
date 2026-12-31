@@ -88,7 +88,7 @@ module SpinDynamics
 
     include("TruncatedWigner.jl")
     using .TruncatedWigner
-    export dtwa, ctwa
+    export dtwa, ctwa, rg_clusters
 
 
     include("DynamicalCorrelations.jl")

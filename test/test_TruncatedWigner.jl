@@ -76,7 +76,7 @@ using SpinDynamics
 
     @testset "single-site clusters reproduce DTWA trajectories" begin
         spins = TW.SpinSystem(chain, tilted)
-        clusters = TW.ClusterSystem(chain, tilted, 1)
+        clusters = TW.ClusterSystem(chain, tilted, [[i] for i in 1:L])
         s = TW._sample(spins, Xoshiro(6), :discrete)
         x = zeros(ComplexF64, 4L)
         for (i, c) in enumerate(clusters.clusters)
@@ -89,6 +89,82 @@ using SpinDynamics
             (k, x) -> TW._spins!(out, x, sys), copy(x), [3.0], 0.01, sys,
             TW._cache(sys), ntuple(_ -> similar(x), 5)); out)
         @test final(spins, s) ≈ final(clusters, x) atol=1e-7
+    end
+
+    @testset "clusters of any sites" begin
+        # Consecutive clusters of a relabelled model are the same clusters.
+        model = build_model(
+            6; hopping=long_range_hopping(6, (i, j) -> 0.5 / abs(i - j)),
+            zz=long_range_hopping(6, (i, j) -> 0.3 / abs(i - j)),
+            onsite_field=0.1 .* (1:6), basis=false)
+        p = [4, 1, 6, 3, 2, 5]
+        relabelled = build_model(
+            6; hopping=long_range_hopping(6, (i, j) -> 0.5 / abs(p[i] - p[j])),
+            zz=long_range_hopping(6, (i, j) -> 0.3 / abs(p[i] - p[j])),
+            onsite_field=0.1 .* p, basis=false)
+        up = [true, true, false, true, false, false]
+        run(m, up; kwargs...) = ctwa(m, up, times; samples=50, rng=Xoshiro(8), dt=0.02,
+                                     correlations=true, pair_entropy=true, kwargs...)
+        a = run(model, up; clusters=[p[1:3], p[4:6]])
+        b = run(relabelled, up[p]; cluster_size=3)
+        @test a.spins[:, p, :] ≈ b.spins
+        @test a.correlations[p, p, :] ≈ b.correlations
+        @test a.pair_entropy[p, p, :] ≈ b.pair_entropy
+        @test run(model, up; clusters=[1:2, 3:4, 5:6]).spins ≈ run(model, up).spins
+
+        for clusters in ([[1, 2], [3, 4]], [1:3, 3:6], [1:6, Int[]], [0:5])
+            @test_throws ArgumentError run(model, up; clusters)
+        end
+        long = XXZChain(9; basis=false)
+        @test_throws ArgumentError ctwa(long, isodd.(1:9), times; clusters=[1:9])
+    end
+
+    @testset "pair entropy" begin
+        # Exact Rényi-2 entropy of all pairs, from the state vector
+        full = XXZChain(4; Jz=0.6, nup=2)
+        up = isodd.(1:4)
+        exact = zeros(4, 4, length(times))
+        for (k, t) in enumerate(times)
+            ψ = time_evolve(full, neel_state(full), t)
+            for i in 1:4, j in 1:4
+                exact[i, j, k] = entanglement_entropy(ψ, full; sites=unique([i, j]), α=2)
+            end
+        end
+        r = ctwa(full, up, times; clusters=[[3, 1, 4, 2]], samples=4000, rng=Xoshiro(9),
+                 pair_entropy=true)
+        @test r.pair_entropy ≈ exact atol=0.1
+        @test r.pair_entropy ≈ permutedims(r.pair_entropy, (2, 1, 3))
+        @test dtwa(full, up, times; samples=1).pair_entropy === nothing
+
+        # Single spins and product states have no entropy.
+        start = dtwa(full, up, [0.0]; samples=4000, rng=Xoshiro(10), pair_entropy=true)
+        @test all(<(0.05) ∘ abs, start.pair_entropy)
+    end
+
+    @testset "RG clusters" begin
+        x = [1, 9, 10, 17, 30, 32]
+        J(i, j) = 1 / abs(x[i] - x[j])^3
+        for (Jxy, Jz) in ((0.5, 0.0), (0.5, 2.0), (0.0, -1.0))
+            model = build_model(6; hopping=long_range_hopping(6, (i, j) -> Jxy * J(i, j)),
+                                zz=long_range_hopping(6, (i, j) -> Jz * J(i, j)),
+                                basis=false)
+            @test rg_clusters(model) == [[2, 3], [5, 6], [1, 4]]
+        end
+        # A spin without a partner is left alone, and split bonds add up.
+        model = build_model(5; hopping=[(1, 2, 1.0), (3, 2, 0.6), (2, 3, 0.6), (4, 5, 0.0)],
+                            basis=false)
+        @test rg_clusters(model) == [[2, 3], [1], [4], [5]]
+
+        # Strongly coupled pairs of distant sites: only the right clusters are accurate.
+        pairs = [(1, 4, 0.5), (2, 5, 0.4), (3, 6, 0.3), (1, 2, 0.01), (5, 6, 0.01)]
+        full = build_model(6; hopping=pairs, nup=3)
+        up = [true, true, true, false, false, false]
+        ψ = ComplexF64.(full.states .== 0b000111)
+        Sz = magnetization_per_site(time_evolve(full, ψ, 8.0), full)
+        run(; kwargs...) = ctwa(full, up, [8.0]; samples=10_000, rng=Xoshiro(11), kwargs...)
+        deviation(r) = norm(r.spins[3, :, 1] - Sz)
+        @test deviation(run(; clusters=rg_clusters(full))) < 0.05
+        @test deviation(run()) > 0.3
     end
 
     @testset "conservation laws and default step" begin
@@ -148,7 +224,12 @@ end
     single = spectrum(; method=:ctwa, cluster_size=1, samples=100)
     @test single ≈ spectrum(; method=:dtwa, samples=100)
 
+    # One cluster in any order is the whole system.
+    @test spectrum(; method=:ctwa, clusters=[[2, 3, 1]], samples=6000, dt=0.1) ≈
+          spectrum(; method=:ctwa, cluster_size=L, samples=6000, dt=0.1) rtol=0.1
+
     @test_throws ArgumentError spectrum(; method=:dtwa, cluster_size=2)
+    @test_throws ArgumentError spectrum(; method=:dtwa, clusters=[1:3])
     @test_throws ArgumentError spectrum(; method=:mps)
     @test_throws ArgumentError dynamical_structure_factor(model, q, ω; β=1, method=:dtwa)
     @test_throws ArgumentError dynamical_structure_factor(
