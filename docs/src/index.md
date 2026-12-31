@@ -49,6 +49,7 @@ Pages = [
     "mps_sqw.md",
     "thermal.md",
     "semiclassics.md",
+    "semiclassics_sqw.md",
     "api.md",
 ]
 Depth = 2

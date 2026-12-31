@@ -113,3 +113,44 @@ using SpinDynamics
         @test_throws ArgumentError ctwa(chain, tilted, times; cluster_size=0)
     end
 end
+
+@testset "S(q, ω) at infinite temperature" begin
+    ω = collect(-3.0:0.25:3.0)
+    L = 3
+    model = build_model(
+        L; hopping=nn_hopping(L, 0.5), zz=nn_hopping(L, 0.7),
+        onsite_field=[0.5 + 0.3 * sin(i) for i in 1:L],
+    )
+    q = [0.0, 1.0, π]
+    spectrum(; kwargs...) = dynamical_structure_factor(
+        model, q, ω; β=0, eta=0.5, rng=MersenneTwister(1), kwargs...)
+
+    # Averaging over a complete basis makes typicality exact.
+    basis = [ComplexF64.(1:2^L .== k) for k in 1:2^L]
+    @testset "one cluster is exact: $component, $sampling" for
+            component in (:zz, :pm, :mp), sampling in (:discrete, :gaussian)
+        exact = SpinDynamics.Typicality.typicality_sqw(
+            model, 0.0, q, ω; eta=0.5, component, starts=basis)
+        S = spectrum(; method=:ctwa, cluster_size=L, samples=6000, dt=0.1,
+                      component, sampling)
+        @test S ≈ exact atol=0.06 * norm(exact)
+    end
+
+    # Sum rules: ⟨(Sᶻ)²⟩ = 1/4 and ⟨S⁺S⁻⟩ = 1/2 at every q
+    ω_all = collect(-10.0:0.1:10.0)
+    for (component, total) in ((:zz, 1/4), (:pm, 1/2)), method in (:dtwa, :ctwa)
+        S = dynamical_structure_factor(
+            model, q, ω_all; β=0, method, component, samples=6000, dt=0.1, rng=MersenneTwister(2))
+        @test vec(sum(S; dims=2)) .* 0.1 ≈ fill(total, 3) rtol=0.08
+    end
+
+    # Clusters of one site are single spins.
+    single = spectrum(; method=:ctwa, cluster_size=1, samples=100)
+    @test single ≈ spectrum(; method=:dtwa, samples=100)
+
+    @test_throws ArgumentError spectrum(; method=:dtwa, cluster_size=2)
+    @test_throws ArgumentError spectrum(; method=:mps)
+    @test_throws ArgumentError dynamical_structure_factor(model, q, ω; β=1, method=:dtwa)
+    @test_throws ArgumentError dynamical_structure_factor(
+        XXZChain(4; nup=2), q, ω; β=0, method=:dtwa)
+end

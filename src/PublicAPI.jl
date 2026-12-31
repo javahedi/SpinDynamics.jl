@@ -10,6 +10,7 @@ using ..LanczosSqw
 using ..KPM_Sqw
 using ..Typicality
 using ..DynamicalCorrelations
+using ..TruncatedWigner
 
 export groundstate,
        time_evolve,
@@ -251,10 +252,19 @@ end
 
 
 """
-    dynamical_structure_factor(model, q, ω; β, component=:zz, eta=0.1, samples=1, kwargs...)
+    dynamical_structure_factor(model, q, ω; β, method=:typicality, component=:zz, eta=0.1,
+                               samples, kwargs...)
 
 Compute the spin structure factor `S(q, ω)` in thermal equilibrium at inverse
-temperature `β`, using quantum typicality.
+temperature `β`.
+
+Currently supported methods:
+- `:typicality`: quantum typicality, which has no error besides the statistical one. It is
+  limited to small systems, like the other exact methods. `samples=1` by default.
+- `:dtwa`: the discrete truncated Wigner approximation, for thousands of spins. Only for
+  `β=0` and models without fixed `nup`. `samples=1000` by default.
+- `:ctwa`: the same with clusters of neighbouring sites, whose size is `cluster_size=2` by
+  default. See [`dtwa`](@ref) and [`ctwa`](@ref) for `sampling`, `rng` and `dt`.
 
 Peaks are broadened by a Gaussian of standard deviation `eta`; a smaller `eta` needs a
 longer time evolution. The result has a statistical error, which decreases as
@@ -263,16 +273,30 @@ negative `ω` the system gives up energy.
 
 `q` and `component` have the same form as in the method above. If the model has a fixed
 `nup`, the average runs over that sector only.
-See [`thermal_average`](@ref) for `rng`, `kry_m` and `tol`.
+See [`thermal_average`](@ref) for the keywords `rng`, `kry_m` and `tol` of `:typicality`.
 """
 function dynamical_structure_factor(
     model::SpinModel.Model,
     q::AbstractVector,
     ω::AbstractVector;
     β::Real,
+    method::Symbol=:typicality,
     kwargs...
 )
-    return Typicality.typicality_sqw(model, Float64(β), q, Float64.(ω); kwargs...)
+    ω_range = Float64.(ω)
+    if method === :typicality
+        return Typicality.typicality_sqw(model, Float64(β), q, ω_range; kwargs...)
+    elseif method in (:dtwa, :ctwa)
+        iszero(β) || throw(ArgumentError(
+            "method=:$method is only available at infinite temperature, β=0"
+        ))
+        method === :ctwa &&
+            return TruncatedWigner.wigner_sqw(model, q, ω_range; cluster_size=2, kwargs...)
+        haskey(kwargs, :cluster_size) &&
+            throw(ArgumentError("cluster_size needs method=:ctwa"))
+        return TruncatedWigner.wigner_sqw(model, q, ω_range; kwargs...)
+    end
+    throw(ArgumentError("unsupported thermal structure-factor method: $method"))
 end
 
 
