@@ -66,7 +66,7 @@ For a check, the integral over all energies does not depend on ``q``. It is ``\t
 
 The script is [`example_semiclassicsSqw.jl`](https://github.com/javahedi/SpinDynamics.jl/blob/main/examples/example_semiclassicsSqw.jl). All systems are Heisenberg models with ``J = 1``.
 
-- **Left:** a chain is the hardest case, because each spin has only two neighbours. DTWA finds the right range of energies, but smooths the maximum near ``\omega = 1.75``; the largest error is about 20% of the height of the spectrum. Clusters of two sites hardly help, and clusters of four sites reduce the error to about 13%.
+- **Left:** a chain is the hardest case, because each spin has only two neighbours. DTWA finds the right range of energies, but smooths the maximum near ``\omega = 1.75``; the largest error is about 23% of the height of the spectrum. Clusters of two sites hardly help, and clusters of four sites reduce the error to about 13%.
 - **Middle:** on a square lattice with four neighbours per spin, DTWA is closer, with a largest error of about 9%. Clusters of three sites do not improve it (12%).
 - **Right:** a lattice of 1024 spins took about two minutes on four cores with 8000 samples. At small ``q``, the weight is concentrated near ``\omega = 0``: the total magnetization is conserved, so long-wavelength patterns can only decay slowly. At ``(\pi, \pi)``, neighbouring spins can exchange directly, and the spectrum is broad.
 
