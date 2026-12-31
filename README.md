@@ -30,7 +30,7 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 - Common initial states and local observables
 - Optional DMRG, TDVP and `S(q, ω)` for long chains through [ITensorMPS.jl](https://github.com/ITensor/ITensorMPS.jl)
 - Thermal averages, correlation functions and `S(q, ω)` at finite temperature (quantum typicality)
-- Semiclassical dynamics of large systems with DTWA and cluster TWA
+- Semiclassical dynamics of large systems with DTWA and cluster TWA, and their `S(q, ω)` at infinite temperature
 
 ## Installation
 
@@ -128,6 +128,7 @@ Runnable scripts are kept in [`examples/`](examples/):
 - [`example_mpsSqw.jl`](examples/example_mpsSqw.jl): `S(q, ω)` of a 100-site chain with ITensorMPS.jl
 - [`example_thermal.jl`](examples/example_thermal.jl): finite temperature
 - [`example_semiclassics.jl`](examples/example_semiclassics.jl): DTWA and cluster TWA
+- [`example_semiclassicsSqw.jl`](examples/example_semiclassicsSqw.jl): their `S(q, ω)` at infinite temperature
 
 The plotting dependencies used by these scripts are isolated in `examples/Project.toml`. See [`examples/README.md`](examples/README.md) for how to run them.
 

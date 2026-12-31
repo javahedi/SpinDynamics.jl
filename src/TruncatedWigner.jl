@@ -470,4 +470,121 @@ module TruncatedWigner
         return _run(sys, times; samples, sampling, rng, dt, correlations)
     end
 
+
+    # --------------------------------------------------
+    # S(q, ω) at infinite temperature
+    # --------------------------------------------------
+
+    # Sample the state in which all configurations are equally likely. Every operator of a
+    # spin or cluster then has the variance that it has in quantum mechanics.
+    function _sample_infinite_temperature(sys::SpinSystem, rng, sampling)
+        return [_noise(rng, sampling) / 2 for _ in 1:3, _ in 1:sys.model.L]
+    end
+
+    function _sample_infinite_temperature(sys::ClusterSystem, rng, sampling)
+        x = Vector{ComplexF64}(undef, last(sys.clusters[end].range))
+        for c in sys.clusters
+            D = size(c.H, 1)
+            ρ = zeros(ComplexF64, D, D)
+            if sampling === :discrete
+                # A random basis state |m⟩ and the fluctuations around it, as in _sample
+                m = rand(rng, 1:D)
+                for k in 1:D
+                    ξ = (_noise(rng, sampling) + im * _noise(rng, sampling)) / 2
+                    ρ[k, m] = ξ
+                    ρ[m, k] = conj(ξ)
+                end
+                ρ[m, m] = 1
+            else
+                for l in 1:D
+                    ρ[l, l] = randn(rng) / sqrt(D)
+                    for k in (l + 1):D
+                        ρ[k, l] = randn(rng, ComplexF64) / sqrt(D)
+                        ρ[l, k] = conj(ρ[k, l])
+                    end
+                end
+            end
+            _matrix(x, c) .= ρ
+        end
+        return x
+    end
+
+    # Values of O_q = L^(-1/2) Σ_r exp(iq⋅r) O_r for the operator O of each component
+    function _spin_waves!(Oq, spins, phases, component)
+        fill!(Oq, 0)
+        @inbounds for iq in axes(phases, 2)
+            total = 0.0im
+            for r in axes(phases, 1)
+                O = component === :zz ? complex(spins[3, r]) :
+                    component === :pm ? complex(spins[1, r], -spins[2, r]) :
+                                        complex(spins[1, r], spins[2, r])
+                total += phases[r, iq] * O
+            end
+            Oq[iq] = total
+        end
+        return Oq
+    end
+
+    function wigner_sqw(
+        model::SpinModel.Model, q_list::AbstractVector, ω_range::Vector{Float64};
+        cluster_size::Int=1, component::Symbol=:zz, eta::Real=0.1, samples::Int=1000,
+        sampling::Symbol=:discrete, rng::AbstractRNG=Random.default_rng(),
+        dt::Union{Nothing,Real}=nothing,
+    )
+        model.nup === nothing || throw(ArgumentError(
+            "DTWA and cTWA average over all magnetizations; build the model without `nup`"
+        ))
+        component in (:zz, :pm, :mp) || throw(ArgumentError(
+            "unsupported component: $component; expected :zz, :pm or :mp"
+        ))
+        eta > 0 || throw(ArgumentError("eta must be positive"))
+        samples >= 1 || throw(ArgumentError("samples must be at least 1"))
+        sampling in (:discrete, :gaussian) ||
+            throw(ArgumentError("sampling must be :discrete or :gaussian"))
+        1 <= cluster_size <= 8 ||
+            throw(ArgumentError("cluster_size must be between 1 and 8"))
+        q_list = SpinModel.momentum_list(model, q_list)
+
+        directions = _directions(model, trues(model.L))
+        sys = cluster_size == 1 ? SpinSystem(model, directions) :
+                                  ClusterSystem(model, directions, cluster_size)
+        Ω = _max_frequency(sys)
+        step = dt === nothing ? 0.1 / max(Ω, 1e-12) : dt
+        step > 0 || throw(ArgumentError("dt must be positive"))
+
+        # S(q, ω) = ∫ dt/2π exp(iωt - (ηt)²/2) ⟨O_q†(t) O_q⟩, as in Typicality.typicality_sqw
+        τ = 2π / (Ω + maximum(abs, ω_range; init=0.0) + 7 * eta)
+        times = τ .* (0:ceil(Int, 5 / (eta * τ)))
+        phases = reduce(hcat, [SpinModel.phase_factors(model, q) for q in q_list]) ./
+                 sqrt(model.L)
+
+        C = zeros(ComplexF64, length(q_list), length(times))
+        guard = ReentrantLock()
+        # One seed per chunk, so that results do not depend on the number of threads
+        seeds = rand(rng, UInt64, cld(samples, CHUNK))
+        Threads.@threads for chunk in eachindex(seeds)
+            chunk_rng = Xoshiro(seeds[chunk])
+            sumC = zero(C)
+            spins = zeros(3, model.L)
+            O0, Ot = (zeros(ComplexF64, length(q_list)) for _ in 1:2)
+            cache = _cache(sys)
+            for _ in 1:min(CHUNK, samples - (chunk - 1) * CHUNK)
+                x = _sample_infinite_temperature(sys, chunk_rng, sampling)
+                work = ntuple(_ -> similar(x), 5)
+                _spin_waves!(O0, _spins!(spins, x, sys), phases, component)
+                _trajectory!(x, times, step, sys, cache, work) do k, x
+                    _spin_waves!(Ot, _spins!(spins, x, sys), phases, component)
+                    @views @. sumC[:, k] += conj(Ot) * O0
+                end
+            end
+            lock(() -> C .+= sumC, guard)
+        end
+        C ./= samples
+
+        # C(-t) = conj(C(t)), so positive times suffice.
+        transform = [(k == 1 ? 1 : 2) * τ / 2π * exp(-(eta * t)^2 / 2) * cis(ω * t)
+                     for (k, t) in enumerate(times), ω in ω_range]
+        return real.(C * transform)
+    end
+
 end # module

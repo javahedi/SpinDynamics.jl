@@ -53,6 +53,8 @@ S = dynamical_structure_factor(
 
 Add `component = :pm` or `:mp` for the [transverse spectra](spectroscopy.md).
 
+For systems that are too large for this, `method = :dtwa` and `:ctwa` give an approximation at `β = 0`. See [S(q, ω) at high temperature](semiclassics_sqw.md).
+
 At finite temperature there is also weight at negative `ω`, where the system gives up energy.
 
 ## Example

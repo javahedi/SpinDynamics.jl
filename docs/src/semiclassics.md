@@ -57,6 +57,10 @@ On the left, both methods follow the exact result for a short chain at early tim
 </div>
 ```
 
+## Dynamical structure factor
+
+`dynamical_structure_factor(model, q, ω; β = 0, method = :dtwa)` computes `S(q, ω)` at infinite temperature. See [S(q, ω) at high temperature](semiclassics_sqw.md).
+
 ## How far to trust the results
 
 `error` only measures the statistical error, not the error of the approximation. The approximation is good at short times and gets worse later, especially in nearest-neighbour chains. To judge it, compare several values of `cluster_size`, or compare a small system with [`time_evolve`](@ref).

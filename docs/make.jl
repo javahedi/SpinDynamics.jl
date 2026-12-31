@@ -18,6 +18,7 @@ makedocs(
         "S(q, ω) with matrix product states" => "mps_sqw.md",
         "Finite temperature" => "thermal.md",
         "Semiclassical dynamics" => "semiclassics.md",
+        "S(q, ω) at high temperature" => "semiclassics_sqw.md",
         "API" => "api.md",
         "Internals" => "internals.md",
     ],
