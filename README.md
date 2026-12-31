@@ -28,7 +28,7 @@ It provides matrix-free Lanczos, Krylov, Chebyshev, and Kernel Polynomial Method
 - Dynamical structure factors `S(q, ω)` using Lanczos or KPM, longitudinal (`SᶻSᶻ`) and transverse (`S⁺S⁻`, `S⁻S⁺`)
 - Entanglement entropy (von Neumann and Rényi) of any set of sites
 - Common initial states and local observables
-- Optional DMRG and TDVP for long chains through [ITensorMPS.jl](https://github.com/ITensor/ITensorMPS.jl)
+- Optional DMRG, TDVP and `S(q, ω)` for long chains through [ITensorMPS.jl](https://github.com/ITensor/ITensorMPS.jl)
 - Thermal averages, correlation functions and `S(q, ω)` at finite temperature (quantum typicality)
 - Semiclassical dynamics of large systems with DTWA and cluster TWA
 
@@ -102,6 +102,7 @@ using SpinDynamics, ITensorMPS
 
 model = XXZChain(100; nup=50, basis=false)
 E0, ψ0 = groundstate(model; method=:dmrg)
+S = dynamical_structure_factor(model, ψ0, [π / 2, π], 0.0:0.02:4.0; eta=0.1)
 ```
 
 
@@ -124,6 +125,7 @@ Runnable scripts are kept in [`examples/`](examples/):
 - [`example_ramp.jl`](examples/example_ramp.jl): ramp through a phase transition
 - [`example_floquet.jl`](examples/example_floquet.jl): heating and quasienergies under periodic driving
 - [`example_mps.jl`](examples/example_mps.jl): TDVP with ITensorMPS.jl
+- [`example_mpsSqw.jl`](examples/example_mpsSqw.jl): `S(q, ω)` of a 100-site chain with ITensorMPS.jl
 - [`example_thermal.jl`](examples/example_thermal.jl): finite temperature
 - [`example_semiclassics.jl`](examples/example_semiclassics.jl): DTWA and cluster TWA
 

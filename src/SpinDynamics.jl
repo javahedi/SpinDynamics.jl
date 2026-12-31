@@ -87,6 +87,11 @@ module SpinDynamics
     export dtwa, ctwa
 
 
+    include("DynamicalCorrelations.jl")
+    using .DynamicalCorrelations
+    export SpinCorrelations, spin_correlations
+
+
     include("PublicAPI.jl")
     using .PublicAPI
     export groundstate,

@@ -9,6 +9,7 @@ using ..Observables
 using ..LanczosSqw
 using ..KPM_Sqw
 using ..Typicality
+using ..DynamicalCorrelations
 
 export groundstate,
        time_evolve,
@@ -272,6 +273,40 @@ function dynamical_structure_factor(
     kwargs...
 )
     return Typicality.typicality_sqw(model, Float64(β), q, Float64.(ω); kwargs...)
+end
+
+
+
+"""
+    dynamical_structure_factor(model, ψ0::MPS, q, ω; component=:zz, method=:tdvp, eta=0.1,
+                               tmax=4/eta, sources=:center, dt=0.2, kwargs...)
+    dynamical_structure_factor(model, C::SpinCorrelations, q, ω; eta=4/tmax)
+
+Compute `S(q, ω)` of a matrix product state, for systems that are too large for exact
+methods. Requires `using ITensorMPS`.
+
+The correlations `⟨Oⱼ†(t) O_c⟩` are computed with TDVP up to time `tmax` and then Fourier
+transformed. Peaks are broadened by a Gaussian of standard deviation `eta`; a smaller
+`eta` needs a longer time evolution.
+
+- `sources=:center` creates the excitation only at the center of the system. This is fast
+  and approximates the infinite system, as long as the excitation does not reach the edges.
+  In a system with inequivalent sites, list the sites of one unit cell at the center.
+- `sources=:all` creates it at every site, one after the other. The result is the same
+  quantity as from the exact methods, for the finite system.
+
+To try several `eta`, `q` or `ω` without repeating the time evolution, compute the
+correlations once with [`spin_correlations`](@ref), which also describes the remaining
+keywords, and pass them in place of the state.
+"""
+function dynamical_structure_factor(
+    model::SpinModel.Model,
+    C::SpinCorrelations,
+    q::AbstractVector,
+    ω::AbstractVector;
+    kwargs...
+)
+    return DynamicalCorrelations.correlations_sqw(model, C, q, Float64.(ω); kwargs...)
 end
 
 end

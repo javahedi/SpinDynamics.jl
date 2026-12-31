@@ -120,3 +120,22 @@ using SpinDynamics
     @test_throws ArgumentError dynamical_structure_factor(
         full, F.vectors[:, 1], q, ω; component=:xx)
 end
+
+@testset "Lanczos spectra with repeated eigenvalues" begin
+    # Many Lanczos steps in a small space produce copies of the same eigenvalues, for
+    # which LAPACK's default tridiagonal solver fails now and then.
+    L = 6
+    model = build_model(
+        L; hopping=nn_hopping(L, 0.5), zz=nn_hopping(L, 0.7),
+        onsite_field=[0.4 + 0.3 * sin(i) for i in 1:L],
+    )
+    rng = MersenneTwister(1)
+    finite = map(1:3000) do _
+        # Confined to the states with two spins up, so that Lanczos exhausts them early.
+        ψ = [count_ones(state) == 2 ? randn(rng, ComplexF64) : 0.0im for state in 0:(2^L - 1)]
+        α, β, scale = lanczos_tridiag(apply_H!, model, ψ; lanc_m=200)
+        S = SpinDynamics.LanczosSqw.spectral_from_tridiagonal(α, β, scale, 0.0, [0.0])
+        all(isfinite, S)
+    end
+    @test all(finite)
+end

@@ -15,6 +15,7 @@ makedocs(
         "Spectroscopy" => "spectroscopy.md",
         "Entanglement" => "entanglement.md",
         "Matrix product states" => "mps.md",
+        "S(q, ω) with matrix product states" => "mps_sqw.md",
         "Finite temperature" => "thermal.md",
         "Semiclassical dynamics" => "semiclassics.md",
         "API" => "api.md",
