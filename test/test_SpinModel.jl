@@ -14,7 +14,7 @@ using LinearAlgebra
     @test model_full.L == L
     @test model_full.mode == :full
     @test isa(model_full.states, Vector{UInt64})
-    @test isa(model_full.idxmap, Dict)
+    @test isa(model_full.idxmap, AbstractDict{UInt64,Int})
 
     # Check that the number of states is 2^L
     @test length(model_full.states) == 2^L
