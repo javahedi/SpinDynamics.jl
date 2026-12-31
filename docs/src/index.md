@@ -8,6 +8,7 @@ It provides tools for constructing spin models, computing ground states, perform
 
 - XXZ models on chains, ladders, and square, triangular and honeycomb lattices
 - Longitudinal and transverse fields
+- Dzyaloshinskii–Moriya interaction along `z`
 - Matrix-free Hamiltonian application
 - Lanczos ground-state calculations
 - Momentum, reflection and spin-flip sectors, for exact calculations with 36 spins and more
@@ -49,6 +50,7 @@ Pages = [
     "driven.md",
     "kibble_zurek.md",
     "dqpt.md",
+    "dm.md",
     "spectroscopy.md",
     "large_systems.md",
     "mps.md",

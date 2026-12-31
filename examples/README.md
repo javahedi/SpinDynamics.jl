@@ -24,6 +24,7 @@ julia --project=examples --threads=auto examples/example_thermal.jl
 | `example_ramp.jl` | ramp of `Jz` through a phase transition |
 | `example_kibble_zurek.jl` | defects after a ramp of the transverse-field Ising chain, with ITensorMPS, about 4 minutes |
 | `example_dqpt.jl` | dynamical quantum phase transitions of the Ising chain, with ITensorMPS, about 4 minutes |
+| `example_dm.jl` | Dzyaloshinskii–Moriya interaction: one-way spreading and an asymmetric spectrum |
 | `example_floquet.jl` | heating and quasienergies under periodic driving |
 | `example_mps.jl` | domain wall in a 40-site chain with TDVP (ITensorMPS) |
 | `example_mpsSqw.jl` | `S(q, ω)` of a 100-site chain with TDVP (ITensorMPS), about 40 minutes |

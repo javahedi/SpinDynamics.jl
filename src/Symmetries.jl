@@ -47,6 +47,7 @@ module Symmetries
     # `stabilizer(G, s)` returns the number of elements with gs = s, or 0 if s is not a
     # representative or if its orbit has no state in the sector.
     abstract type SymmetryGroup{S} end
+    Base.eltype(::SymmetryGroup{S}) where S = S
 
     # Translations of a periodic chain, optionally with reflection and spin flip. The
     # elements are shifts, applied after the other two. Characters are 0 if a symmetry is
@@ -417,29 +418,36 @@ module Symmetries
     # Model
     # ------------------------------------------------------------
 
-    # Bonds with the same coupling and the same distance j - i, as a mask of the sites i.
+    # Bonds with the same couplings and the same distance j - i > 0, as a mask of the sites
+    # i. `D` is the DM interaction from i to j.
     struct BondSet
         J::Float64
+        D::Float64
         distance::Int
         mask::UInt64
     end
 
-    function _bond_sets(list)
+    function _bond_sets(list, dm=[])
         # Two bonds between the same sites are added up, because a mask holds each bond once.
-        strengths = _couplings(list)
-        masks = Dict{Tuple{Float64,Int},UInt64}()
-        for ((i, j), J) in strengths
-            iszero(J) && continue
-            masks[(J, j - i)] = get(masks, (J, j - i), UInt64(0)) | (UInt64(1) << (i - 1))
+        strengths, directed = _couplings(list), _couplings(dm; directed=true)
+        masks = Dict{Tuple{Float64,Float64,Int},UInt64}()
+        for (i, j) in union(keys(strengths), keys(directed))
+            J, D = get(strengths, (i, j), 0.0), get(directed, (i, j), 0.0)
+            iszero(J) && iszero(D) && continue
+            key = (J, D, j - i)
+            masks[key] = get(masks, key, UInt64(0)) | (UInt64(1) << (i - 1))
         end
-        return [BondSet(J, d, m) for ((J, d), m) in sort!(collect(masks))]
+        return [BondSet(J, D, d, m) for ((J, D, d), m) in sort!(collect(masks))]
     end
 
-    function _couplings(list)
+    # Total strength of each bond (i, j) with i < j. A directed one changes its sign when
+    # the sites are exchanged.
+    function _couplings(list; directed=false)
         strengths = Dict{Tuple{Int,Int},Float64}()
         for (i, j, J) in list
             i == j && throw(ArgumentError("a bond needs two different sites"))
-            strengths[minmax(i, j)] = get(strengths, minmax(i, j), 0.0) + J
+            strengths[minmax(i, j)] = get(strengths, minmax(i, j), 0.0) +
+                                       (directed && i > j ? -J : J)
         end
         return strengths
     end
@@ -462,12 +470,14 @@ module Symmetries
     - `symmetries`: other symmetries, as pairs `permutation => eigenvalue`. Element `i` of the
       permutation is the site to which site `i` moves. This also works for open boundaries.
 
-    An `ArgumentError` is thrown if the model does not have one of the symmetries.
+    An `ArgumentError` is thrown if the model does not have one of the symmetries. A
+    Dzyaloshinskii–Moriya interaction changes its sign under spin flip, and in a chain also
+    under reflection, so only translations remain there.
 
     The result can be used with `groundstate`, `time_evolve`, `loschmidt_echo`,
     `structure_factor` and `dynamical_structure_factor`. State vectors hold one number per
     basis state of the sector; [`expand_state`](@ref) converts them. They are real if all
-    eigenvalues are. Models with the same `L`, `nup` and symmetries have the same basis.
+    eigenvalues are and the model has no Dzyaloshinskii–Moriya interaction. Models with the same `L`, `nup` and symmetries have the same basis.
 
     # Example
     ```julia
@@ -535,9 +545,12 @@ module Symmetries
 
     SymmetricModel(model::Model, G::SymmetryGroup) =
         SymmetricModel(model, G, OrbitBasis(G, model.nup),
-                       _bond_sets(model.hopping_list), _bond_sets(model.zz_list))
+                       _bond_sets(model.hopping_list, model.dm_list), _bond_sets(model.zz_list))
 
     function _check_flip(model)
+        all(iszero, values(_couplings(model.dm_list; directed=true))) || throw(ArgumentError(
+            "spinflip is not a symmetry of a Dzyaloshinskii–Moriya interaction"
+        ))
         all(iszero, model.onsite_field) && (isnothing(model.nup) || 2 * model.nup == model.L) ||
             throw(ArgumentError(
                 "spinflip needs a model without longitudinal field, and nup = L/2 or no nup"
@@ -549,6 +562,11 @@ module Symmetries
             J = _couplings(list)
             all(isapprox(get(J, minmax(p[i], p[j]), 0.0), Jij; atol=1e-12)
                 for ((i, j), Jij) in J) || return false
+        end
+        D = _couplings(model.dm_list; directed=true)
+        for ((i, j), Dij) in D
+            Dp = get(D, minmax(p[i], p[j]), 0.0)
+            isapprox(p[i] < p[j] ? Dp : -Dp, Dij; atol=1e-12) || return false
         end
         return model.onsite_field[p] ≈ model.onsite_field &&
                model.transverse_field[p] ≈ model.transverse_field
@@ -570,7 +588,7 @@ module Symmetries
     end
 
     dimension(sym::SymmetricModel) = length(sym.basis)
-    scalartype(::SymmetricModel{S}) where S = S
+    scalartype(sym::SymmetricModel{S}) where S = promote_type(S, scalartype(sym.model))
     require_basis(sym::SymmetricModel) = iszero(dimension(sym)) ?
         throw(ArgumentError("there is no state with these symmetry eigenvalues")) : nothing
 
@@ -664,15 +682,21 @@ module Symmetries
         return nothing
     end
 
+    # Matrix element of a bond that starts at bit `site`, as in Hamiltonian.apply_H!
+    @inline _amplitude(::Type{<:Real}, b::BondSet, s, site) = b.J
+    @inline _amplitude(::Type{<:Complex}, b::BondSet, s, site) =
+        complex(b.J, ifelse((s >> site) & 1 == 1, b.D / 2, -b.D / 2))
+
     function _flips!(state, weight, n, G, hopping, transverse, s)
         @inbounds for b in hopping
             bonds = (s ⊻ (s >> b.distance)) & b.mask
             pair = UInt64(1) | (UInt64(1) << b.distance)
             while !iszero(bonds)
-                r, χ = representative(G, s ⊻ (pair << trailing_zeros(bonds)))
+                site = trailing_zeros(bonds)
+                r, χ = representative(G, s ⊻ (pair << site))
                 bonds &= bonds - 1
                 n += 1
-                state[n], weight[n] = r, b.J * χ
+                state[n], weight[n] = r, _amplitude(eltype(weight), b, s, site) * χ
             end
         end
         @inbounds for (site, h) in transverse
@@ -714,7 +738,7 @@ module Symmetries
         SpinModel.require_basis(model)
         model.L == sym.model.L && model.nup == sym.model.nup ||
             throw(ArgumentError("the models must have the same L and nup"))
-        out = Vector{promote_type(eltype(ψ), scalartype(sym))}(undef, length(model.states))
+        out = Vector{promote_type(eltype(ψ), eltype(sym.group))}(undef, length(model.states))
         @threads for i in eachindex(out)
             out[i] = amplitude(sym, ψ, model.states[i])
         end
@@ -776,7 +800,7 @@ module Symmetries
             0 <= nup <= L || return nothing
             target_model = build_model(L; nup, basis=false, hopping=model.hopping_list,
                                        zz=model.zz_list, onsite_field=model.onsite_field,
-                                       positions=model.positions)
+                                       positions=model.positions, dm=model.dm_list)
         end
         phases = SpinModel.phase_factors(model, q) ./ sqrt(L)
         flip = component === :zz ? -sym.group.flip : zero(sym.group.flip)

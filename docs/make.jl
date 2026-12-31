@@ -14,6 +14,7 @@ makedocs(
         "Ramps and Floquet driving" => "driven.md",
         "Transverse field and Kibble–Zurek" => "kibble_zurek.md",
         "Dynamical quantum phase transitions" => "dqpt.md",
+        "Dzyaloshinskii–Moriya interaction" => "dm.md",
         "Spectroscopy" => "spectroscopy.md",
         "Large exact calculations" => "large_systems.md",
         "Entanglement" => "entanglement.md",

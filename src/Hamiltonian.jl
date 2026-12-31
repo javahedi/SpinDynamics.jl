@@ -211,7 +211,8 @@ module Hamiltonian
     """
         apply_H!(out, ψ, model; β=0)
 
-    Write `Hψ + β * out` into `out`, without storing the matrix `H`.
+    Write `Hψ + β * out` into `out`, without storing the matrix `H`. A model with
+    Dzyaloshinskii–Moriya interactions needs complex vectors.
     """
     function apply_H!(
         out::AbstractVector{T},
@@ -224,6 +225,9 @@ module Hamiltonian
         N = length(ψ)
 
         @assert length(out) == N
+        T <: Real && !isempty(model.dm_list) && throw(ArgumentError(
+            "a model with Dzyaloshinskii–Moriya interactions needs complex vectors"
+        ))
 
         # Only a model with the full basis can have a transverse field.
         flips = findall(!iszero, model.transverse_field)
@@ -272,6 +276,18 @@ module Hamiltonian
                             @inbounds value += T(Jxy) * ψ[new_idx]
                         end
                     end
+                end
+            end
+
+            # D (SˣᵢSʸⱼ - SʸᵢSˣⱼ) = iD/2 (S⁺ᵢS⁻ⱼ - S⁻ᵢS⁺ⱼ). If i is up in `state`, it was S⁺ᵢS⁻ⱼ.
+            if T <: Complex
+                for (i, j, D) in model.dm_list
+                    up = bit_at(state, i - 1)
+                    up == bit_at(state, j - 1) && continue
+                    new_state = flip_bits(state, i - 1, j - 1)
+                    new_idx = model.mode === :full ? Int(new_state) + 1 :
+                              model.idxmap[new_state]
+                    @inbounds value += T(im * (up == 1 ? D : -D) / 2) * ψ[new_idx]
                 end
             end
 

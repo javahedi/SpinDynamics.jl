@@ -83,6 +83,7 @@ sector = SymmetricModel(model; lattice, momentum = [0, 0], spinflip = 1,
 - **Open boundaries** leave only reflection and spin flip, a factor of 4 instead of `4L`.
 - **Random fields or couplings** leave only the magnetization.
 - **A longitudinal field, or `nup` other than `L/2`,** removes the spin flip. Translations and reflection remain.
+- **A [Dzyaloshinskii–Moriya interaction](dm.md)** removes the spin flip, and in a uniform chain also the reflection. Translations remain, with complex vectors.
 - **Dynamics from a domain wall** breaks all of these symmetries, whatever the model. A Néel state is a sum of states with momentum 0 and `π`, so it is not in one sector either.
 
 Without symmetries, use an ordinary `Model` with `nup`, or [matrix product states](mps.md) for long chains.
