@@ -1,7 +1,7 @@
 module SpinDynamicsITensorMPSExt
 
 using ITensorMPS
-using ITensorMPS: ITensor, dag, op, scalar
+using ITensorMPS: ITensor, ITensors, dag, op, scalar
 using LinearAlgebra: norm
 using SpinDynamics
 using SpinDynamics: Model
@@ -153,9 +153,10 @@ _has_long_bonds(model::Model) =
     any(b -> abs(b[1] - b[2]) > 1, model.zz_list) ||
     any(b -> abs(b[1] - b[2]) > 1, model.dm_list)
 
-# Evolve ψ by one time step.
+# Evolve ψ by one time step, exp(-iH dt), or in imaginary time, exp(-H dt).
 function _tdvp_step(
     H::MPO, ψ::MPS, dt::Real;
+    imaginary::Bool=false,
     maxdim, cutoff, nsite, krylov_expand,
     outputlevel=0,
     updater_backend="applyexp",     # much faster here than the default "exponentiate"
@@ -172,7 +173,7 @@ function _tdvp_step(
         )
     end
     return tdvp(
-        H, -im * dt, ψ;
+        H, imaginary ? -dt : -im * dt, ψ;
         nsteps=1, nsite, maxdim, cutoff, outputlevel, updater_backend, kwargs...,
     )
 end
@@ -209,6 +210,112 @@ function SpinDynamics.time_evolve(
     end
     _warn_if_saturated(ψ, maxdim, "TDVP")
     return ψ
+end
+
+# --------------------------------------------------
+# Finite temperature
+# --------------------------------------------------
+
+# A thermal state is a pure state of the spins and an equal number of auxiliary spins,
+#
+#     |ψ_β⟩ = exp(-βH/2) ∏ᵢ (|↑↓⟩ + |↓↑⟩)/√2,
+#
+# where H acts on the first spin of each pair. One site of the MPS holds one pair, so H has
+# the same range as without auxiliary spins. The basis is ↑↑, ↑↓, ↓↑, ↓↓, and
+# the total Sᶻ of each pair is conserved without a transverse field.
+const PAIR = "SpinDynamicsPair"
+
+function ITensors.space(::ITensors.SiteType"SpinDynamicsPair"; conserve_qns=false)
+    conserve_qns || return 4
+    return [ITensors.QN("Sz", 2) => 1, ITensors.QN("Sz", 0) => 2, ITensors.QN("Sz", -2) => 1]
+end
+
+for name in ("Id", "S+", "S-", "Sz", "Sx")
+    single = name == "Id" ? [1.0 0; 0 1] : name == "S+" ? [0.0 1; 0 0] :
+             name == "S-" ? [0.0 0; 1 0] : name == "Sz" ? [0.5 0; 0 -0.5] :
+             [0 0.5; 0.5 0]
+    pair = kron(single, [1.0 0; 0 1])
+    @eval ITensors.op(::ITensors.@OpName_str($name), ::ITensors.SiteType"SpinDynamicsPair") =
+        $pair
+end
+# Infinite temperature, up to the normalization
+ITensors.state(::ITensors.StateName"Mixed", ::ITensors.SiteType"SpinDynamicsPair") =
+    [0, 1, 1, 0] ./ sqrt(2)
+
+function _pair_sites(model::Model)
+    conserve_qns = all(iszero, model.transverse_field)
+    return ITensorMPS.siteinds(PAIR, model.L; conserve_qns)
+end
+
+# Call f(i, H, ψ, logZ) for the i-th smallest β, where ψ is normalized.
+function _cool(
+    f, model::Model, βs; dt::Real=0.05, maxdim=400, cutoff=1e-10, nsite::Int=2,
+    krylov_expand::Bool=_has_long_bonds(model), sites=_pair_sites(model), kwargs...,
+)
+    model.nup === nothing || throw(ArgumentError(
+        "a purification contains every magnetization; build the model without `nup`"
+    ))
+    model.L >= 2 || throw(ArgumentError("a purification needs at least two sites"))
+    dt > 0 || throw(ArgumentError("dt must be positive"))
+    all(β -> isfinite(β) && β >= 0, βs) ||
+        throw(ArgumentError("β must be finite and not negative"))
+    H = MPO(model, sites)
+    ψ = MPS(sites, "Mixed")
+    isempty(model.dm_list) || (ψ = complex.(ψ))
+    logZ = model.L * log(2)
+    β = 0.0
+    for (i, βnext) in enumerate(βs)
+        nsteps = ceil(Int, (βnext - β) / 2dt - 1e-9)
+        for _ in 1:nsteps
+            ψ = _tdvp_step(H, ψ, (βnext - β) / 2nsteps; imaginary=true,
+                           maxdim, cutoff, nsite, krylov_expand, kwargs...)
+            scale = norm(ψ)
+            logZ += 2 * log(scale)
+            ψ = ψ / scale
+        end
+        β = Float64(βnext)
+        f(i, H, ψ, logZ)
+    end
+    _warn_if_saturated(ψ, maxdim, "The purification")
+    return ψ
+end
+
+"""
+    thermal_state(MPS, model, β; dt=0.05, maxdim=400, cutoff=1e-10)
+
+Return the thermal state at inverse temperature `β` as a matrix product state in which every
+site also holds an auxiliary spin (a purification). Requires `using ITensorMPS`.
+
+There is no statistical error. `magnetization_per_site`, `connected_correlations` and
+`structure_factor` of this state are the thermal averages. `dt` is the step in `β/2`. The
+model must not have a fixed `nup`.
+"""
+SpinDynamics.thermal_state(::Type{MPS}, model::Model, β::Real; kwargs...) =
+    _cool((args...) -> nothing, model, [β]; kwargs...)
+
+function SpinDynamics.Thermodynamics._purification(model::Model, βs::Vector{Float64}; kwargs...)
+    L = model.L
+    values = zeros(5, length(βs))
+    order = sortperm(βs)
+    conserved = all(iszero, model.transverse_field)
+    M = OpSum()
+    for i in 1:L
+        M += (1.0, "Sz", i)
+    end
+    _cool(model, βs[order]; kwargs...) do i, H, ψ, logZ
+        β, s = βs[order[i]], siteinds(ψ)
+        # ⟨(A - ⟨A⟩)²⟩
+        function mean_and_variance(os, A)
+            a = real(inner(ψ', A, ψ))
+            δA = MPO(os + (-a, "Id", 1), s)
+            return a, real(inner(δA, ψ, δA, ψ))
+        end
+        E, varE = mean_and_variance(OpSum(model), H)
+        χ = conserved ? β * last(mean_and_variance(M, MPO(M, s))) : NaN
+        F = iszero(β) ? -Inf : -logZ / β
+        values[:, order[i]] = [E, F, logZ + β * E, β^2 * varE, χ] ./ L
+    end
+    return values, zero(values)
 end
 
 # --------------------------------------------------

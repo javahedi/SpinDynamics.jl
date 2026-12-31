@@ -21,6 +21,7 @@ It provides tools for constructing spin models, computing ground states, perform
 - Dynamical structure factors using the Kernel Polynomial Method (KPM)
 - DMRG ground states, TDVP time evolution and `S(q, ω)` of long chains through ITensorMPS.jl
 - Thermal averages, correlation functions and `S(q, ω)` at finite temperature
+- Specific heat and susceptibility with finite-temperature Lanczos, KPM, matrix product states and modified spin-wave theory
 - Semiclassical dynamics of large systems with DTWA and cluster TWA
 
 ## Quick start

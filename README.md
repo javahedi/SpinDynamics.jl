@@ -86,10 +86,10 @@ E0, ψ0 = groundstate(model; method=:dmrg)
 | [Dynamical quantum phase transitions](https://javahedi.github.io/SpinDynamics.jl/dev/dqpt/) | `loschmidt_echo`, `rate_function` | exact, TDVP |
 | [Structure factors](https://javahedi.github.io/SpinDynamics.jl/dev/spectroscopy/) `S(q)` and `S(q, ω)` | `structure_factor`, `dynamical_structure_factor` | Lanczos, KPM, TDVP, typicality, DTWA |
 | [Entanglement entropy](https://javahedi.github.io/SpinDynamics.jl/dev/entanglement/) | `entanglement_entropy` | von Neumann, Rényi |
-| [Finite temperature](https://javahedi.github.io/SpinDynamics.jl/dev/thermal/) | `thermal_average`, `thermal_correlation` | quantum typicality |
+| [Finite temperature](https://javahedi.github.io/SpinDynamics.jl/dev/thermal/) | `thermodynamics`, `thermal_average`, `thermal_correlation` | FTLM, LTLM, KPM, MPS purification, modified spin waves, quantum typicality |
 | [Semiclassical dynamics](https://javahedi.github.io/SpinDynamics.jl/dev/semiclassics/) of large systems | `dtwa`, `ctwa` | DTWA, cluster TWA |
 
-DMRG and TDVP need ITensorMPS.jl. The lower-level Lanczos, KPM, Krylov and Chebyshev routines are also available.
+DMRG, TDVP and purification need ITensorMPS.jl. The lower-level Lanczos, KPM, Krylov and Chebyshev routines are also available.
 
 ## Documentation
 

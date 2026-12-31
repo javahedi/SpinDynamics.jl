@@ -206,11 +206,11 @@ module Lanczos
 
     Lanczos tridiagonalization of H with starting vector v (not normalized).
     - applyH!(out, ψ, model) must write H*ψ into out
-    - v: starting vector (ComplexF64)
+    - v: starting vector, complex if H is
     Returns (α, β, norm_v). Only two vectors besides `v` are in memory.
     """
     function lanczos_tridiag(applyH!, model::SpinModel.AbstractModel, 
-                            v::AbstractVector{ComplexF64};
+                            v::AbstractVector{<:Number};
                             lanc_m::Int=100, tol::Float64=1e-12)
 
         m = min(lanc_m, length(v))
