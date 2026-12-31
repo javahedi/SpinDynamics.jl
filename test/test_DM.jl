@@ -119,6 +119,24 @@ using ITensorMPS: MPS, siteinds, inner
         end
     end
 
+    @testset "KPM and finite temperature" begin
+        m = ring()
+        E, ψ = groundstate(m)
+        q = momenta(m)
+        ω = collect(-1.0:0.005:5.0)
+        for component in (:zz, :pm)
+            weights = [sum(dynamical_structure_factor(m, ψ, q, ω; method, component); dims=2) .* 0.005
+                       for method in (:lanczos, :kpm)]
+            component === :zz || @test abs(weights[2][2] - weights[2][end]) > 0.05
+            @test weights[1] ≈ weights[2] rtol=0.1
+        end
+        states = eigen(Hermitian(dense(m)))
+        weight = exp.(-2.0 .* (states.values .- states.values[1]))
+        energy(ϕ, model) = real(dot(ϕ, apply_H!(similar(ϕ), ϕ, model)))
+        r = thermal_average(energy, m, 2.0; samples=400, rng=Xoshiro(3))
+        @test r.value ≈ dot(weight, states.values) / sum(weight) atol=5 * r.error
+    end
+
     @testset "symmetry sectors" begin
         for nup in (3, nothing)
             m = ring(; nup)
