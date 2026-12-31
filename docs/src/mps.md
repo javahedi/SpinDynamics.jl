@@ -49,7 +49,7 @@ For models with bonds beyond nearest neighbours, including periodic chains, the 
 
 ## Example
 
-A domain wall melts in a 40-site chain, which is far beyond exact methods. For 12 sites, TDVP agrees with the exact result. The script is [`example_mps.jl`](https://github.com/javahedi/SpinDynamics.jl/blob/main/examples/example_mps.jl).
+A domain wall melts in a 40-site chain, which is beyond exact methods, because the initial state has no useful symmetry. For 12 sites, TDVP agrees with the exact result. The script is [`example_mps.jl`](https://github.com/javahedi/SpinDynamics.jl/blob/main/examples/example_mps.jl).
 
 ```@raw html
 <div style="text-align: center;">

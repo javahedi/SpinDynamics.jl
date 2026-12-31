@@ -19,6 +19,7 @@ julia --project=examples --threads=auto examples/example_thermal.jl
 | `example_time_evolution.jl` | Krylov and Chebyshev against exact evolution |
 | `example_transverseSqw.jl` | `S⁺S⁻`, `S⁻S⁺` and `SᶻSᶻ` spectra of a magnetized chain |
 | `example_lattices.jl` | `S(q, ω)` of a ladder and a square lattice, `S(q)` of a triangular lattice |
+| `example_large_systems.jl` | symmetry sectors: `S(q, ω)` of 32 sites, memory and energies up to 40 sites, about 30 minutes |
 | `example_entanglement.jl` | entanglement entropy of ground states and after a quench |
 | `example_ramp.jl` | ramp of `Jz` through a phase transition |
 | `example_kibble_zurek.jl` | defects after a ramp of the transverse-field Ising chain, with ITensorMPS, about 4 minutes |

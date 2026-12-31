@@ -8,6 +8,7 @@ module LanczosSqw
     using ..Hamiltonian
     using ..SpinModel
     using ..Lanczos
+    using ..Symmetries
 
     export lanczos_sqw
 
@@ -81,6 +82,27 @@ module LanczosSqw
         end
 
         return Smat
+    end
+
+    function lanczos_sqw(ψ0::AbstractVector{<:Number}, sym::SymmetricModel,
+                         q_list::AbstractVector, ω_range::AbstractVector{Float64};
+                         lanc_m::Int=200, eta::Float64=0.05,
+                         broaden::Symbol=:lorentz, component::Symbol=:zz)
+        q_list = SpinModel.momentum_list(sym.model, q_list)
+        Hψ = similar(ψ0)
+        E0 = real(dot(ψ0, apply_H!(Hψ, ψ0, sym)))
+
+        # One momentum after the other, because each one uses all threads.
+        S = zeros(length(q_list), length(ω_range))
+        for (iq, q) in enumerate(q_list)
+            excited = Symmetries.excite(sym, ψ0, q, component)
+            isnothing(excited) && continue
+            target, ϕ = excited
+            norm(ϕ) < 1e-10 && continue
+            α, β, normϕ = lanczos_tridiag(apply_H!, target, ϕ; lanc_m)
+            S[iq, :] = spectral_from_tridiagonal(α, β, normϕ, E0, ω_range; eta, broaden)
+        end
+        return S
     end
 
 end # module

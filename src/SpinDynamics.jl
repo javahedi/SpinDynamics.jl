@@ -20,6 +20,10 @@ module SpinDynamics
     export apply_H!, apply_rescaled_H!, 
            bit_at, sz_value, flip_bits, create_spin_operator, Sz_q_vector
 
+    include("Symmetries.jl")
+    using .Symmetries
+    export SymmetricModel, translations, expand_state
+
     include("Lanczos.jl")
     using .Lanczos
     export lanczos_extremal, lanczos_groundstate, 

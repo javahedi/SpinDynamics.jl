@@ -26,13 +26,13 @@ module Lanczos
     """
     function lanczos_extremal(
             applyH!,
-            model::SpinModel.Model;
+            model::SpinModel.AbstractModel;
             lanc_m::Int=100,
             tol::Float64=1e-12,
             rng::AbstractRNG=Random.default_rng(),
         ) 
 
-        N =  length(model.states)  # Hilber dim
+        N =  SpinModel.dimension(model)  # Hilber dim
         m = min(lanc_m, N)
 
         # Initialize random starting vector
@@ -103,11 +103,43 @@ module Lanczos
         return E, vectors[:, k]
     end
 
+    # Real part of ⟨v|w⟩. Sums of many single-precision numbers need double precision.
+    _dot(v::AbstractVector{T}, w::AbstractVector{T}) where T<:Union{Float64,ComplexF64} =
+        real(dot(v, w))
+    function _dot(v::AbstractVector, w::AbstractVector)
+        chunks = collect(Iterators.partition(eachindex(v, w), 1 << 20))
+        sums = zeros(length(chunks))
+        Threads.@threads for c in eachindex(chunks)
+            sum = 0.0
+            @inbounds @simd for i in chunks[c]
+                sum += Float64(real(v[i])) * real(w[i]) + Float64(imag(v[i])) * imag(w[i])
+            end
+            sums[c] = sum
+        end
+        return sum(sums)
+    end
+
+    function _start!(v, model, start, seed)
+        if isnothing(start)
+            randn!(Xoshiro(seed), v)
+        else
+            SpinModel.fill_state!(v, model, start)
+        end
+        v ./= sqrt(_dot(v, v))
+        return v
+    end
+
     """
         lanczos_groundstate(applyH!, model; lanc_m=100, tol=1e-12, vector=true,
-                            rng=Random.default_rng())
+                            precision=Float64, start=nothing, rng=Random.default_rng())
 
     Return the ground-state energy and the ground state.
+
+    `precision=Float32` halves the memory of the vectors. The energy then has a relative error
+    of about `1e-7`.
+
+    `start` can be a function that returns an approximate amplitude `⟨s|ψ⟩` for a basis state
+    `s::UInt64`. A good guess saves many steps. By default, the starting vector is random.
 
     The iteration stops after `lanc_m` steps, or earlier once the estimated residual
     `|Hψ - Eψ|` is below `tol * max(1, |E|)`.
@@ -118,26 +150,30 @@ module Lanczos
     """
     function lanczos_groundstate(
                 applyH!,
-                model::SpinModel.Model;
+                model::SpinModel.AbstractModel;
                 lanc_m::Int=100,
                 tol::Float64=1e-12,
                 vector::Bool=true,
+                precision::Type{<:AbstractFloat}=Float64,
+                start=nothing,
                 rng::AbstractRNG=Random.default_rng(),
             )
         lanc_m >= 1 || throw(ArgumentError("lanc_m must be at least 1"))
-        N = length(model.states)
+        N = SpinModel.dimension(model)
         m = min(lanc_m, N)
         α, β = Float64[], Float64[]
         E, y = 0.0, [1.0]
 
+        T = SpinModel.scalartype(model) <: Complex ? Complex{precision} : precision
         seed = rand(rng, UInt64)        # to create the same starting vector twice
-        v = normalize!(randn(Xoshiro(seed), Float64, N))
-        w = zeros(Float64, N)
+        v = Vector{T}(undef, N)
+        _start!(v, model, start, seed)
+        w = zeros(T, N)
         for j in 1:m
             _recursion!(w, applyH!, v, model, j == 1 ? 0.0 : β[j-1])
-            push!(α, dot(v, w))
+            push!(α, _dot(v, w))
             axpy!(-α[j], v, w)
-            b = norm(w)
+            b = sqrt(_dot(w, w))
 
             E, y = _lowest_eigenpair(α, β)
             (j == m || b * abs(y[j]) <= tol * max(1, abs(E))) && break
@@ -149,8 +185,7 @@ module Lanczos
         vector || return E, nothing
 
         # The same recursion again, now with known coefficients
-        randn!(Xoshiro(seed), v)
-        normalize!(v)
+        _start!(v, model, start, seed)
         fill!(w, 0)
         ψ = y[1] .* v
         for j in 1:(length(α) - 1)
@@ -174,7 +209,7 @@ module Lanczos
     - v: starting vector (ComplexF64)
     Returns (α, β, norm_v). Only two vectors besides `v` are in memory.
     """
-    function lanczos_tridiag(applyH!, model::SpinModel.Model, 
+    function lanczos_tridiag(applyH!, model::SpinModel.AbstractModel, 
                             v::AbstractVector{ComplexF64};
                             lanc_m::Int=100, tol::Float64=1e-12)
 
@@ -205,12 +240,12 @@ module Lanczos
 
     
     """
-        estimate_energy_bounds(applyH!, N::Int, model::SpinModel.Model; m=80)
+        estimate_energy_bounds(applyH!, N::Int, model::SpinModel.AbstractModel; m=80)
 
     Estimate the minimum and maximum eigenvalues (Emin, Emax) of the Hamiltonian 
     using Lanczos applied to `ψ0`.
     """
-    function estimate_energy_bounds(applyH!, model::SpinModel.Model;
+    function estimate_energy_bounds(applyH!, model::SpinModel.AbstractModel;
                                     lanc_m::Int=80)
         # Estimate Emax
         _, Emax    = lanczos_extremal(applyH!, model; lanc_m=lanc_m)

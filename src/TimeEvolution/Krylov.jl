@@ -47,7 +47,7 @@ module Krylov
     # In imaginary time ψ is kept at unit norm. The logarithm of the norm it would
     # have had is returned, because the norm itself can overflow.
     function _krylov_evolve!(
-        ψ::Vector{ComplexF64}, t::Float64, applyH!, model::SpinModel.Model,
+        ψ::Vector{ComplexF64}, t::Float64, applyH!, model::SpinModel.AbstractModel,
         V::Vector{Vector{ComplexF64}}, w::Vector{ComplexF64};
         m::Int, tol::Float64, max_steps::Int, imaginary::Bool=false,
     )
@@ -173,7 +173,7 @@ module Krylov
     function krylov_time_evolve!(ψ_out::Vector{ComplexF64},
                                 ψ_in::Vector{ComplexF64},
                                 dt::Float64,
-                                applyH!, model::SpinModel.Model,
+                                applyH!, model::SpinModel.AbstractModel,
                                 ws::KrylovWorkspace;
                                 kry_m::Int=30, tol::Float64=1e-10,
                                 max_steps::Int=100_000)
@@ -205,7 +205,7 @@ module Krylov
     substeps would be needed.
     """
     function krylov_time_evolve(ψ0::AbstractVector{<:Number}, dt::Float64,
-                                applyH!, model::SpinModel.Model;
+                                applyH!, model::SpinModel.AbstractModel;
                                 kry_m::Int=30, tol::Float64=1e-10,
                                 max_steps::Int=100_000)
         ψt = Vector{ComplexF64}(ψ0)
@@ -225,7 +225,7 @@ module Krylov
     # High-level wrapper: Krylov (sector)
     # ---------------------------------------------------------
     """
-    run_krylov(model::SpinModel.Model; m=30)
+    run_krylov(model::SpinModel.AbstractModel; m=30)
 
     Builds sector basis, domain-wall initial state, runs Krylov evolution and returns observables.
     """

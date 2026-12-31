@@ -15,6 +15,14 @@ build_model
 momenta
 ```
 
+## Symmetry sectors
+
+```@docs
+SymmetricModel
+translations
+expand_state
+```
+
 ## Lattices
 
 ```@docs

@@ -3,6 +3,7 @@ module PublicAPI
 using ..SpinModel
 using ..Lattices
 using ..Hamiltonian
+using ..Symmetries
 using ..Lanczos
 using ..TimeEvolution
 using ..Observables
@@ -31,13 +32,18 @@ Currently supported methods:
 - `:lanczos`: exact; returns a vector. `lanc_m=100` is the largest number of steps; the
   iteration stops earlier once the residual is below `tol=1e-12`. Only three vectors are
   in memory. With `vector=false`, only the energy is computed, in half the time, and the
-  state is returned as `nothing`.
+  state is returned as `nothing`. `precision=Float32` halves the memory of the vectors.
+  `start` can be a function `s -> ⟨s|ψ⟩` with a guess for the state; see
+  `lanczos_groundstate`.
 - `:dmrg`: density-matrix renormalization group; returns an `ITensorMPS.MPS`.
   Requires `using ITensorMPS`.
 
 Keywords for `:dmrg`: `nsweeps`, `maxdim`, `cutoff`, `noise` and `outputlevel` are
 passed on to `ITensorMPS.dmrg`; `init` is an optional starting MPS; `sites` are the
 site indices to use.
+
+`model` can also be a [`SymmetricModel`](@ref), with `method=:lanczos`. The result is then the
+lowest state of that symmetry sector.
 """
 function groundstate(model::SpinModel.Model; method::Symbol=:lanczos, kwargs...)
     if method === :lanczos
@@ -56,6 +62,13 @@ function groundstate(model::SpinModel.Model; method::Symbol=:lanczos, kwargs...)
     end
 
     throw(ArgumentError("unsupported ground-state method: $method"))
+end
+
+function groundstate(sym::SymmetricModel; method::Symbol=:lanczos, kwargs...)
+    method === :lanczos ||
+        throw(ArgumentError("a SymmetricModel needs method=:lanczos"))
+    SpinModel.require_basis(sym)
+    return Lanczos.lanczos_groundstate(Hamiltonian.apply_H!, sym; kwargs...)
 end
 
 
@@ -78,9 +91,11 @@ the estimated error of the evolution below `tol` (default `1e-10`).
 With `using ITensorMPS`, `ψ0` can also be an `MPS`. It is then evolved with
 `method=:tdvp`, whose keywords are the time step `dt` (default `0.05`), `maxdim`,
 `cutoff`, `nsite`, `krylov_expand` and `outputlevel`.
+
+`model` can be a [`SymmetricModel`](@ref), if `ψ0` is a state of that symmetry sector.
 """
 function time_evolve(
-    model::SpinModel.Model,
+    model::SpinModel.AbstractModel,
     ψ0::AbstractVector,
     t::Real;
     method::Symbol=:krylov,
@@ -186,6 +201,10 @@ function structure_factor(
     return Observables.structure_factor_Sq(ψ, model, q)
 end
 
+function structure_factor(sym::SymmetricModel, ψ::AbstractVector, q::AbstractVector)
+    return Observables._fourier(Symmetries.sz_correlations(sym, ψ)..., sym.model, q)
+end
+
 
 
 
@@ -216,6 +235,9 @@ automatically.
 Currently supported methods:
 - `:lanczos`
 - `:kpm`
+
+`model` can also be a [`SymmetricModel`](@ref). The sector that contains the
+excitations is built for each `q`, which must be one of the lattice momenta.
 """
 function dynamical_structure_factor(
     model::SpinModel.Model,
@@ -250,6 +272,16 @@ function dynamical_structure_factor(
     throw(ArgumentError(
         "unsupported dynamical structure-factor method: $method"
     ))
+end
+
+function dynamical_structure_factor(
+    sym::SymmetricModel, ψ0::AbstractVector, q::AbstractVector, ω::AbstractVector;
+    method::Symbol=:lanczos, kwargs...
+)
+    method === :lanczos &&
+        return LanczosSqw.lanczos_sqw(ψ0, sym, q, Float64.(ω); kwargs...)
+    method === :kpm && return KPM_Sqw.kpm_sqw(ψ0, sym, q, Float64.(ω); kwargs...)
+    throw(ArgumentError("unsupported dynamical structure-factor method: $method"))
 end
 
 
