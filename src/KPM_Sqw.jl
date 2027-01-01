@@ -102,6 +102,8 @@ module KPM_Sqw
         v_curr = similar(phi)           # T₁|phi⟩
         v_next = similar(phi)
 
+        limit = 2 * norm(phi)
+
         # μ₀ = ⟨phi|phi⟩
         mu[1] = real(dot(phi, v_prev))
 
@@ -116,12 +118,12 @@ module KPM_Sqw
 
             mu[m+1] = real(dot(phi, v_next))
 
-            # (optional safety renormalization)
-            nv = norm(v_next)
-            if nv > 1e3
-                #@warn "Renormalizing v_next at step $m, norm=$nv"
-                v_next ./= nv
-            end
+            # |Tₙ(x)| ≤ 1 on [-1, 1], so the vectors can only grow if H has an eigenvalue
+            # outside of this interval.
+            norm(v_next) <= limit || throw(ArgumentError(
+                "the Chebyshev recursion diverges, because the spectrum of H does not " *
+                "fit into [b - a, b + a] for a = $a and b = $b; use a larger `a`"
+            ))
 
             # rotate vectors
             v_prev, v_curr, v_next = v_curr, v_next, v_prev
@@ -145,49 +147,6 @@ module KPM_Sqw
             end
         end
         return g
-    end
-
-  
-    """
-    Debug function to check moment calculation
-    """
-    
-    function debug_moments(phi::AbstractVector{ComplexF64},
-                        apply_H!,
-                        model::SpinModel.Model, ω_range::AbstractVector{Float64};
-                        kpm_m::Int=10,
-                        a::Union{Nothing,Float64}=nothing,
-                        b::Union{Nothing,Float64}=nothing)
-        println("=== CRITICAL KPM DEBUG ===")
-        println("Rescaling: a = $a, b = $b")
-
-        println("norm(phi) = ", norm(phi))
-        
-        # Check if ω_range maps to reasonable x values
-        x_min = (minimum(ω_range) - b) / a
-        x_max = (maximum(ω_range) - b) / a
-        println("x range in [-1,1]: $x_min to $x_max")
-        
-        if abs(x_min) > 1.1 || abs(x_max) > 1.1
-            println("❌ WARNING: x outside [-1,1]! KPM will fail.")
-        end
-        
-        # Check moment growth
-        μ = compute_chebyshev_moments( apply_H!, phi, kpm_m, a, b, model)
-        println("First 10 moments: ", μ[1:min(10, length(μ))])
-        
-        # Check if moments are exploding
-        if maximum(abs.(μ)) > 1e6
-            println("❌ MOMENTS EXPLODING: Max moment = $(maximum(abs.(μ)))")
-        end
-        
-        # Test reconstruction at a few points
-        test_ω = [ω_range[1], ω_range[end÷2], ω_range[end]]
-        for ω in test_ω
-            x = (ω - b) / a
-            denom = π * sqrt(1.0 - x^2)
-            println("ω=$ω, x=$x, 1/denom=$(1/denom)")
-        end
     end
 
 
@@ -239,12 +198,6 @@ module KPM_Sqw
             phi ./= norm_phi
 
 
-            #if iq>1
-            #    debug_moments(phi, apply_H!, model, ω_range;
-            #                kpm_m=kpm_m,  a=a, b=b)
-            #end
-          
-            
             S = kpm_sw(
                 phi,
                 apply_H!,

@@ -75,7 +75,8 @@ module Thermodynamics
     # energies and weights of the spectral density of v.
     function _random_samples(nodes, model, samples, rng)
         N = SpinModel.dimension(model)
-        _, ψ0 = lanczos_groundstate(apply_H!, model; lanc_m=200, tol=1e-10, rng=Xoshiro(0))
+        _, ψ0 = lanczos_groundstate(apply_H!, model; lanc_m=200, tol=1e-10, rng=Xoshiro(0),
+                                    warn=false)
         E0, w0 = nodes(ψ0)
         return map(1:samples) do _
             r = randn(rng, eltype(ψ0), N)

@@ -1,5 +1,6 @@
 module PublicAPI
 
+using LinearAlgebra: norm
 using ..SpinModel
 using ..Lattices
 using ..Hamiltonian
@@ -30,7 +31,8 @@ Compute the ground-state energy and wavefunction.
 
 Currently supported methods:
 - `:lanczos`: exact; returns a vector. `lanc_m=100` is the largest number of steps; the
-  iteration stops earlier once the residual is below `tol=1e-12`. Only three vectors are
+  iteration stops earlier once the residual is below `tol=1e-12`. A warning is shown if
+  the state has not converged. Only three vectors are
   in memory. With `vector=false`, only the energy is computed, in half the time, and the
   state is returned as `nothing`. `precision=Float32` halves the memory of the vectors.
   `start` can be a function `s -> ⟨s|ψ⟩` with a guess for the state; see
@@ -93,6 +95,8 @@ With `using ITensorMPS`, `ψ0` can also be an `MPS`. It is then evolved with
 `cutoff`, `nsite`, `krylov_expand` and `outputlevel`.
 
 `model` can be a [`SymmetricModel`](@ref), if `ψ0` is a state of that symmetry sector.
+
+The norm of `ψ0` is kept, so `ψ0` does not have to be normalized.
 """
 function time_evolve(
     model::SpinModel.AbstractModel,
@@ -108,7 +112,7 @@ function time_evolve(
     SpinModel.require_basis(model)
 
     if method === :krylov
-        return TimeEvolution.krylov_time_evolve(
+        return norm(ψ0) .* TimeEvolution.krylov_time_evolve(
             ψ0,
             Float64(t),
             Hamiltonian.apply_H!,
@@ -151,13 +155,15 @@ fourth-order commutator-free Magnus step with Krylov exponentials.
 
 If `H(t)` is constant for a long time and then has a short pulse, set `dtmax` below the
 length of the pulse, so that no step can skip it. A drive that jumps is allowed.
+
+The norm of `ψ0` is kept.
 """
 function time_evolve(H::SpinModel.DrivenModel, ψ0::AbstractVector,
                      tspan::Tuple{Real,Real}; method::Symbol=:krylov, kwargs...)
     method === :krylov || throw(ArgumentError(
         "a DrivenModel can only be evolved with method=:krylov"
     ))
-    return TimeEvolution.Driven.driven_time_evolve(
+    return norm(ψ0) .* TimeEvolution.Driven.driven_time_evolve(
         H, ψ0, Float64(tspan[1]), Float64(tspan[2]); kwargs...)
 end
 
