@@ -68,3 +68,14 @@ end
     @test mags_k ≈ mags_c atol=1e-8
     @test all(isapprox(Sq_k[q], Sq_c[q]; atol=1e-8) for q in keys(Sq_k))
 end
+
+
+@testset "Time evolution keeps the norm" begin
+    model = XXZChain(8; nup=4)
+    driven = XXZChain(8; nup=4, Jz=t -> 1 + 0.5sin(t))
+    ψ0 = neel_state(model)
+    for method in (:krylov, :chebyshev)
+        @test time_evolve(model, 2 .* ψ0, 3.0; method) ≈ 2 .* time_evolve(model, ψ0, 3.0)
+    end
+    @test time_evolve(driven, 2 .* ψ0, 3.0) ≈ 2 .* time_evolve(driven, ψ0, 3.0)
+end

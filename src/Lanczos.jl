@@ -131,7 +131,8 @@ module Lanczos
 
     """
         lanczos_groundstate(applyH!, model; lanc_m=100, tol=1e-12, vector=true,
-                            precision=Float64, start=nothing, rng=Random.default_rng())
+                            precision=Float64, start=nothing, rng=Random.default_rng(),
+                            warn=true)
 
     Return the ground-state energy and the ground state.
 
@@ -142,7 +143,9 @@ module Lanczos
     `s::UInt64`. A good guess saves many steps. By default, the starting vector is random.
 
     The iteration stops after `lanc_m` steps, or earlier once the estimated residual
-    `|Hψ - Eψ|` is below `tol * max(1, |E|)`.
+    `|Hψ - Eψ|` is below `tol * max(1, |E|)`. If the residual is still large after `lanc_m`
+    steps, above about `1e-8 * max(1, |E|)` in double precision, a warning is shown unless
+    `warn=false`.
 
     Only three vectors are in memory. The Lanczos vectors are therefore not stored but
     computed a second time to build the state. With `vector=false`, this second pass is
@@ -157,12 +160,14 @@ module Lanczos
                 precision::Type{<:AbstractFloat}=Float64,
                 start=nothing,
                 rng::AbstractRNG=Random.default_rng(),
+                warn::Bool=true,
             )
         lanc_m >= 1 || throw(ArgumentError("lanc_m must be at least 1"))
         N = SpinModel.dimension(model)
         m = min(lanc_m, N)
         α, β = Float64[], Float64[]
         E, y = 0.0, [1.0]
+        residual = Inf
 
         T = SpinModel.scalartype(model) <: Complex ? Complex{precision} : precision
         seed = rand(rng, UInt64)        # to create the same starting vector twice
@@ -176,11 +181,17 @@ module Lanczos
             b = sqrt(_dot(w, w))
 
             E, y = _lowest_eigenpair(α, β)
-            (j == m || b * abs(y[j]) <= tol * max(1, abs(E))) && break
+            residual = b * abs(y[j])
+            (j == m || residual <= tol * max(1, abs(E))) && break
 
             push!(β, b)
             rdiv!(w, b)
             v, w = w, v
+        end
+        # With m = N steps, the Lanczos vectors span the whole space.
+        if warn && m < N && residual > max(tol, sqrt(eps(precision))) * max(1, abs(E))
+            @warn "Lanczos has not converged after lanc_m=$m steps: the residual |Hψ - Eψ| " *
+                  "is about $(round(residual; sigdigits=2)). Use a larger `lanc_m`."
         end
         vector || return E, nothing
 

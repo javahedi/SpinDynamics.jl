@@ -168,3 +168,14 @@ end
         end
     end
 end
+
+
+@testset "KPM fails if the spectrum is not in [-1, 1]" begin
+    model = XXZChain(8; nup=4)
+    _, ψ0 = groundstate(model)
+    H = SpinDynamics.KPM_Sqw
+    a, b = H.get_rescaling_params(apply_H!, model)
+    ϕ = normalize!(Sz_q_vector(model, ψ0, π))
+    @test maximum(abs, H.compute_chebyshev_moments(apply_H!, ϕ, 200, a, b, model)) <= 1 + 1e-10
+    @test_throws ArgumentError H.compute_chebyshev_moments(apply_H!, ϕ, 200, a / 2, b, model)
+end
