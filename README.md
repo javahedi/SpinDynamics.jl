@@ -121,6 +121,10 @@ The matrix-product-state methods (DMRG and TDVP) are built on [ITensors.jl](http
 }
 ```
 
+## Use of AI tools
+
+Substantial parts of the code, tests, examples and documentation were written with Claude Code, an AI coding assistant, starting in December 2026. This includes the matrix-product-state, symmetry-sector, finite-temperature, semiclassical and time-dependent methods. Tests compare these methods with exact results on small systems.
+
 ## License
 
 SpinDynamics.jl is released under the [MIT License](LICENSE).

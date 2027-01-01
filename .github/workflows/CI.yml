@@ -21,7 +21,7 @@ jobs:
       fail-fast: false
       matrix:
         version:
-          - '1.11'
+          - '1'      # Latest stable release
           - 'lts'    # Uses current LTS (instead of hardcoding 1.6)
          # - 'pre'
         os:
