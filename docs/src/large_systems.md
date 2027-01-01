@@ -151,5 +151,5 @@ The script is [`example_large_systems.jl`](https://github.com/javahedi/SpinDynam
 - `groundstate(sector; vector = false)` returns only the energy. It needs half the time and two vectors instead of three.
 - `groundstate(sector; precision = Float32)` halves the memory of the vectors. The energy is then accurate to about 6 or 7 digits.
 - `groundstate(sector; start = f)` starts from a guess instead of a random vector. `f(s)` returns an approximate amplitude for the basis state `s`, whose bit `i - 1` is 1 if spin `i` points up. The runs above started from the ground state of the Haldane–Shastry chain; the script contains the function.
-- For large systems, check that the energy is converged: a larger `lanc_m` must not change it. The default is `lanc_m = 100`.
+- For large systems, check that the energy is converged: a larger `lanc_m` must not change it. The default is `lanc_m = 100`. `groundstate` warns if the state is far from converged.
 

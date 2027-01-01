@@ -201,3 +201,13 @@ end
         @test T * y ≈ E * y
     end
 end
+
+
+@testset "Warning if the ground state has not converged" begin
+    model = XXZChain(12; nup=6)
+    @test_logs (:warn, r"not converged") groundstate(model; lanc_m=10)
+    @test_logs groundstate(model; lanc_m=10, warn=false)
+    @test_logs groundstate(model)
+    @test_logs groundstate(model; precision=Float32)
+    @test_logs groundstate(XXZChain(4; nup=2); lanc_m=6)        # the whole space
+end
